@@ -12,10 +12,12 @@ import zipfile
 from datetime import date, datetime, timezone
 from pathlib import Path
 
+from dotenv import load_dotenv
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import HTMLResponse, JSONResponse, Response
 
 BASE_DIR = Path(__file__).resolve().parent
+load_dotenv(BASE_DIR / ".env")
 DATA_DIR = Path(os.environ.get("AI_DOSBING_DATA_DIR", BASE_DIR / "data"))
 UPLOAD_DIR = DATA_DIR / "uploads"
 DB_PATH = DATA_DIR / "ai_dosbing.sqlite3"
@@ -122,6 +124,18 @@ initialize_database()
 
 def now_iso():
     return datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
+
+
+def supervisor_whatsapp_number():
+    number = os.environ.get("SUPERVISOR_WHATSAPP_NUMBER", "").strip()
+    digits = "".join(character for character in number if character.isdigit())
+    if not digits:
+        return None
+    if digits.startswith("0"):
+        digits = "62" + digits[1:]
+    if not digits.startswith("62") or not 10 <= len(digits) <= 15:
+        raise ValueError("SUPERVISOR_WHATSAPP_NUMBER harus menggunakan nomor Indonesia yang valid")
+    return digits
 
 
 def decode_review(row):
@@ -827,3 +841,14 @@ def weekly_report():
 @app.get("/api/health")
 def health():
     return {"status": "ok", "timestamp": now_iso()}
+
+
+@app.get("/api/settings")
+def settings():
+    return {
+        "supervisor_whatsapp_configured": supervisor_whatsapp_number() is not None,
+        "whatsapp_cloud_api_configured": bool(
+            os.environ.get("WHATSAPP_ACCESS_TOKEN")
+            and os.environ.get("WHATSAPP_PHONE_NUMBER_ID")
+        ),
+    }

@@ -47,6 +47,16 @@ def test_health():
     assert response.json()["status"] == "ok"
 
 
+def test_settings_report_whatsapp_configuration_without_exposing_number(monkeypatch):
+    number = "081234567890"
+    monkeypatch.setenv("SUPERVISOR_WHATSAPP_NUMBER", number)
+    response = client.get("/api/settings")
+    assert response.status_code == 200
+    assert response.json()["supervisor_whatsapp_configured"] is True
+    assert number not in response.text
+    assert "6281234567890" not in response.text
+
+
 def test_production_requires_configured_http_basic_auth(monkeypatch):
     monkeypatch.setenv("APP_ENV", "production")
     monkeypatch.delenv("AI_DOSBING_USERNAME", raising=False)

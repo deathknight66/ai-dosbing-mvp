@@ -25,9 +25,12 @@ Paket gratis tidak memiliki disk persisten dan dapat tertidur saat tidak aktif. 
 
 Mode lokal tanpa autentikasi hanya untuk penggunaan development di komputer sendiri. Untuk menjalankan mode terproteksi secara lokal, set `APP_ENV=production`, `AI_DOSBING_USERNAME`, dan `AI_DOSBING_PASSWORD`. `/api/health` tetap dapat diakses tanpa autentikasi untuk health check.
 
+Nomor WhatsApp dosen disimpan hanya pada `.env` lokal yang masuk `.gitignore`; jangan menyalin nilai rahasia ke source, PRD, atau issue. Lihat [.env.example](./.env.example) untuk nama variabel. Endpoint `GET /api/settings` hanya melaporkan apakah nomor/WhatsApp Cloud API telah dikonfigurasi, tidak mengembalikan nilainya. Nomor dosen saja belum mengaktifkan pengiriman: token Meta, Phone Number ID, webhook, dan nomor kontak mahasiswa masih diperlukan.
+
 ## API utama
 
 - `GET /api/health`
+- `GET /api/settings`
 - `POST /api/students`
 - `GET /api/students`
 - `POST /api/students/{student_id}/documents`
