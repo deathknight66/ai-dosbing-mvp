@@ -1,3 +1,12 @@
+---
+title: AI Dosbing MVP
+emoji: "\U0001F393"
+colorFrom: blue
+colorTo: indigo
+sdk: docker
+pinned: false
+---
+
 # AI Dosbing MVP
 
 MVP AI Dosbing berbasis FastAPI dengan dashboard dan API. Versi ini menggunakan penyimpanan SQLite serta adapter pemeriksaan dan WhatsApp demo, sehingga dapat dijalankan tanpa kredensial berbayar.
