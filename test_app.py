@@ -47,6 +47,21 @@ def test_health():
     assert response.json()["status"] == "ok"
 
 
+def test_production_requires_configured_http_basic_auth(monkeypatch):
+    monkeypatch.setenv("APP_ENV", "production")
+    monkeypatch.delenv("AI_DOSBING_USERNAME", raising=False)
+    monkeypatch.delenv("AI_DOSBING_PASSWORD", raising=False)
+
+    assert client.get("/api/health").status_code == 200
+    assert client.get("/api/students").status_code == 503
+
+    monkeypatch.setenv("AI_DOSBING_USERNAME", "supervisor")
+    monkeypatch.setenv("AI_DOSBING_PASSWORD", "test-secret")
+    assert client.get("/api/students").status_code == 401
+    assert client.get("/", auth=("supervisor", "wrong-secret")).status_code == 401
+    assert client.get("/api/students", auth=("supervisor", "test-secret")).status_code == 200
+
+
 def test_upload_approval_draft_and_send_flow():
     student = create_student()
     review = upload(student["id"], "Teks skripsi versi satu.")

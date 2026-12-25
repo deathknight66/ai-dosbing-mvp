@@ -639,7 +639,7 @@ Bagian ini mencatat keadaan kode dan deployment saat ini. Keberadaan prototipe t
 - Integrasi WhatsApp Business Platform, webhook terverifikasi, pengiriman pesan sungguhan, status delivery, dan penjadwal laporan harian.
 - LLM untuk review typo, tata bahasa, format, sitasi, metodologi, dan substansi. Adapter sekarang tidak menjalankan analisis AI.
 - OCR untuk dokumen hasil scan; format DOC lama juga belum didukung untuk ekstraksi.
-- Autentikasi, role-based access control, isolasi data multi-dosen/multi-institusi, dan dashboard production yang terhubung dengan API.
+- Role-based access control dan isolasi data multi-dosen/multi-institusi. Backend kini memiliki HTTP Basic Auth satu akun supervisor melalui environment variable untuk mode production; ini belum memenuhi autentikasi per pengguna/nomor WhatsApp.
 - Database PostgreSQL, antrean/background worker, object storage persisten, retry, audit log, retensi/penghapusan dokumen, dan enkripsi storage.
 - Google Drive, similarity checking, template/pedoman kampus, serta laporan mingguan terjadwal.
 - Pengujian pilot dan seluruh KPI pada bagian 12. Tidak ada target KPI yang diklaim telah tercapai.
@@ -647,7 +647,7 @@ Bagian ini mencatat keadaan kode dan deployment saat ini. Keberadaan prototipe t
 ### 15.3 Status deployment dan batasan biaya
 
 - GitHub Pages hanya menyajikan frontend statis/demo; tidak menjalankan backend, pemrosesan dokumen, penyimpanan, atau pengiriman WhatsApp.
-- Konfigurasi Render tersedia, tetapi akun Render meminta metode pembayaran untuk membuat Blueprint. Deployment backend belum dibuat.
+- Blueprint Render sudah dikonfigurasi untuk paket web service gratis dengan HTTP Basic Auth; deployment backend belum dibuat dan akun Render sebelumnya meminta metode pembayaran. Paket gratis tidak menyediakan disk persisten untuk database/dokumen.
 - Akun Hugging Face yang digunakan menonaktifkan Docker pada opsi gratis yang terlihat saat pembuatan Space; backend FastAPI belum diterapkan di sana.
 - Karena tidak tersedia hosting backend persisten gratis yang terkonfirmasi dan kredensial layanan eksternal belum diberikan, seluruh fitur produksi belum dapat dideploy atau diaktifkan. Deployment backend memerlukan hosting yang mendukung Python dan penyimpanan persisten; WhatsApp/LLM memerlukan konfigurasi serta kredensial resmi.
 

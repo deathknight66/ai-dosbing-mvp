@@ -1,16 +1,19 @@
-import os
+import base64
+import binascii
 import difflib
 import html
 import json
+import os
+import secrets
 import sqlite3
+import textwrap
 import uuid
 import zipfile
-import textwrap
 from datetime import date, datetime, timezone
 from pathlib import Path
 
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
-from fastapi.responses import HTMLResponse, Response
+from fastapi.responses import HTMLResponse, JSONResponse, Response
 
 BASE_DIR = Path(__file__).resolve().parent
 DATA_DIR = Path(os.environ.get("AI_DOSBING_DATA_DIR", BASE_DIR / "data"))
@@ -20,6 +23,46 @@ DATA_DIR.mkdir(parents=True, exist_ok=True)
 UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
 
 app = FastAPI(title="AI Dosbing", version="0.1.0")
+
+
+@app.middleware("http")
+async def protect_supervision_data(request, call_next):
+    if request.url.path == "/api/health":
+        return await call_next(request)
+
+    username = os.environ.get("AI_DOSBING_USERNAME")
+    password = os.environ.get("AI_DOSBING_PASSWORD")
+    production = os.environ.get("APP_ENV", "development").lower() == "production"
+    auth_required = production or username is not None or password is not None
+
+    if not auth_required:
+        return await call_next(request)
+    if not username or not password:
+        return JSONResponse(
+            {"detail": "Authentication belum dikonfigurasi"},
+            status_code=503,
+        )
+
+    authorization = request.headers.get("authorization", "")
+    scheme, _, encoded_credentials = authorization.partition(" ")
+    if scheme.lower() != "basic" or not encoded_credentials:
+        return JSONResponse(
+            {"detail": "Autentikasi diperlukan"},
+            status_code=401,
+            headers={"WWW-Authenticate": "Basic"},
+        )
+
+    try:
+        credentials = base64.b64decode(encoded_credentials, validate=True).decode("utf-8")
+    except (binascii.Error, UnicodeDecodeError, ValueError):
+        credentials = ""
+    if not secrets.compare_digest(credentials, f"{username}:{password}"):
+        return JSONResponse(
+            {"detail": "Kredensial tidak valid"},
+            status_code=401,
+            headers={"WWW-Authenticate": "Basic"},
+        )
+    return await call_next(request)
 
 
 def db():

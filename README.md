@@ -19,7 +19,11 @@ Frontend statis dipublikasikan melalui GitHub Pages:
 https://deathknight66.github.io/ai-dosbing-mvp/
 
 Frontend demo tidak tersambung ke backend dan tidak menyimpan data secara persisten.
-Konfigurasi `render.yaml` tersedia, tetapi Render meminta metode pembayaran untuk membuat Blueprint pada akun saat ini. Backend belum di-deploy publik. Sebelum produksi, gunakan hosting Python dengan penyimpanan persisten dan konfigurasi layanan WhatsApp/LLM melalui environment variables.
+Konfigurasi `render.yaml` meminta paket web service gratis. Backend belum di-deploy publik dan Render mungkin tetap meminta metode pembayaran untuk membuat Blueprint. Blueprint mengaktifkan autentikasi HTTP Basic dan menghasilkan password acak; username default `admin`, sedangkan password dapat dilihat di environment service setelah dibuat. Jangan hapus perlindungan autentikasi saat backend dapat diakses publik.
+
+Paket gratis tidak memiliki disk persisten dan dapat tertidur saat tidak aktif. Database SQLite dan dokumen unggahan dapat hilang saat restart/deploy; gunakan hanya untuk demo, bukan data bimbingan sebenarnya.
+
+Mode lokal tanpa autentikasi hanya untuk penggunaan development di komputer sendiri. Untuk menjalankan mode terproteksi secara lokal, set `APP_ENV=production`, `AI_DOSBING_USERNAME`, dan `AI_DOSBING_PASSWORD`. `/api/health` tetap dapat diakses tanpa autentikasi untuk health check.
 
 ## API utama
 
