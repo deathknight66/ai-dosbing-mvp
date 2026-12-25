@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AI Dosbing — Demo</title>
+  <style>
+    :root { --navy:#153b66; --blue:#2463a7; --bg:#f4f7fb; --text:#172033; }
+    * { box-sizing:border-box; }
+    body { margin:0; font-family:Arial,sans-serif; background:var(--bg); color:var(--text); }
+    header { background:var(--navy); color:white; padding:24px 32px; }
+    main { max-width:1100px; margin:auto; padding:24px; }
+    .notice { background:#fff4d6; border:1px solid #e5b84b; padding:12px 16px; border-radius:8px; margin-bottom:16px; }
+    .grid { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+    .card { background:white; border-radius:10px; padding:18px; box-shadow:0 2px 10px #dbe3ef; }
+    table { width:100%; border-collapse:collapse; }
+    th,td { text-align:left; padding:10px; border-bottom:1px solid #e8edf4; }
+    input,button { padding:10px; margin:4px 2px; }
+    input { width:calc(100% - 4px); }
+    button { background:var(--navy); color:white; border:0; border-radius:5px; cursor:pointer; }
+    button.secondary { background:var(--blue); }
+    @media(max-width:700px) { .grid{grid-template-columns:1fr;} }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>AI Dosbing</h1>
+    <div>Asisten bimbingan skripsi berbasis WhatsApp</div>
+  </header>
+  <main>
+    <div class="notice">
+      <strong>Demo publik statis.</strong> Pendaftaran dan pemeriksaan ditampilkan tanpa menyimpan data ke server.
+      Backend FastAPI lengkap tersedia di repository dan dapat dijalankan secara lokal.
+    </div>
+    <div class="grid">
+      <section class="card">
+        <h2>Tambah mahasiswa</h2>
+        <input id="name" placeholder="Nama mahasiswa">
+        <input id="nim" placeholder="NIM">
+        <input id="title" placeholder="Judul skripsi">
+        <button onclick="addStudent()">Daftar</button>
+      </section>
+      <section class="card">
+        <h2>Draf pemeriksaan</h2>
+        <input id="student" placeholder="Nama mahasiswa">
+        <input id="chapter" placeholder="Bab I">
+        <input id="file" type="file" accept=".pdf,.doc,.docx">
+        <button class="secondary" onclick="review()">Periksa dokumen</button>
+      </section>
+    </div>
+    <section class="card" style="margin-top:16px">
+      <h2>Mahasiswa</h2>
+      <table>
+        <thead><tr><th>Nama</th><th>NIM</th><th>Status</th></tr></thead>
+        <tbody id="students"></tbody>
+      </table>
+    </section>
+    <section class="card" style="margin-top:16px">
+      <h2>Pemeriksaan terbaru</h2>
+      <table>
+        <thead><tr><th>Mahasiswa</th><th>Bab</th><th>Ringkasan</th><th>Aksi dosen</th></tr></thead>
+        <tbody id="reviews"></tbody>
+      </table>
+    </section>
+  </main>
+  <script>
+    const students = [];
+    const reviews = [];
+    function addStudent() {
+      const name = document.getElementById('name').value.trim();
+      const nim = document.getElementById('nim').value.trim();
+      const title = document.getElementById('title').value.trim();
+      if (!name || !nim || !title) return alert('Nama, NIM, dan judul wajib diisi.');
+      students.push({name,nim,title,status:'Belum mengirimkan dokumen'});
+      render();
+      document.getElementById('name').value='';
+      document.getElementById('nim').value='';
+      document.getElementById('title').value='';
+    }
+    function review() {
+      const name = document.getElementById('student').value.trim();
+      const chapter = document.getElementById('chapter').value.trim();
+      const file = document.getElementById('file').files[0];
+      if (!name || !chapter || !file) return alert('Mahasiswa, bab, dan dokumen wajib diisi.');
+      reviews.unshift({
+        name, chapter,
+        summary:'Pemeriksaan awal demo. Hasil harus diverifikasi dosen.',
+        status:'Menunggu persetujuan dosen'
+      });
+      render();
+    }
+    function approve(index) {
+      reviews[index].status='Disetujui dosen';
+      render();
+    }
+    function send(index) {
+      reviews[index].status='Feedback diteruskan (demo)';
+      render();
+    }
+    function render() {
+      document.getElementById('students').innerHTML =
+        students.map(s => `<tr><td>${esc(s.name)}</td><td>${esc(s.nim)}</td><td>${esc(s.status)}</td></tr>`).join('') ||
+        '<tr><td colspan="3">Belum ada mahasiswa</td></tr>';
+      document.getElementById('reviews').innerHTML =
+        reviews.map((r,i) => `<tr><td>${esc(r.name)}</td><td>${esc(r.chapter)}</td><td>${esc(r.summary)}<br><small>${esc(r.status)}</small></td><td>
+          ${r.status==='Menunggu persetujuan dosen'
+            ? `<button onclick="approve(${i})">Setujui</button>`
+            : r.status==='Disetujui dosen'
+              ? `<button onclick="send(${i})">Kirim feedback</button>`
+              : 'Selesai'}
+        </td></tr>`).join('') ||
+        '<tr><td colspan="4">Belum ada pemeriksaan</td></tr>';
+    }
+    function esc(value) {
+      const span=document.createElement('span');
+      span.textContent=value;
+      return span.innerHTML;
+    }
+    render();
+  </script>
+</body>
+</html>
