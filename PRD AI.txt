@@ -634,6 +634,7 @@ Bagian ini mencatat keadaan kode dan deployment saat ini. Keberadaan prototipe t
 - Webhook WhatsApp Cloud API dengan verifikasi callback, validasi HMAC SHA-256, allowlist nomor dosen tunggal, deduplikasi pesan, dan balasan untuk perintah teks dasar setelah environment variable Meta dikonfigurasi.
 - Mode single-supervisor dengan nomor WhatsApp dosen di environment lokal yang diabaikan Git. Nilai nomor tidak disimpan di source code atau dokumen PRD.
 - Dashboard demo statis GitHub Pages: https://deathknight66.github.io/ai-dosbing-mvp/. Data hanya berada sementara di browser dan tidak tersimpan ke backend.
+- Dashboard lokal FastAPI memiliki ringkasan progres, form dengan validasi unggah, tabel mahasiswa/pemeriksaan, tindakan persetujuan, dan tautan ekspor laporan. Tampilan publik GitHub Pages menggunakan alur demo serupa tetapi tidak terhubung dengan backend.
 - Source code dan konfigurasi backend: https://github.com/deathknight66/ai-dosbing-mvp.
 
 ### 15.2 Belum tersedia / memerlukan layanan atau pekerjaan lanjutan

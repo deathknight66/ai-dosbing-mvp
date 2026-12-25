@@ -215,11 +215,26 @@ def dashboard():
             """
         ).fetchall()
 
-    student_rows = "".join(
-        f"<tr><td>{html.escape(row['name'])}</td><td>{html.escape(row['nim'])}</td>"
-        f"<td>{html.escape(row['status'])}</td></tr>"
-        for row in students
-    ) or "<tr><td colspan='3'>Belum ada mahasiswa</td></tr>"
+    pending_reviews = sum(
+        row["approval_status"] == "Menunggu persetujuan dosen" for row in reviews
+    )
+    submitted_students = sum(
+        row["status"] != "Belum mengirimkan dokumen" for row in students
+    )
+    student_rows = []
+    for row in students:
+        student_rows.append(
+            f"<tr><td><strong>{html.escape(row['name'])}</strong>"
+            f"<span class='subcell'>{html.escape(row['title'])}</span></td>"
+            f"<td>{html.escape(row['nim'])}</td>"
+            f"<td><span class='status'>{html.escape(row['status'])}</span></td></tr>"
+        )
+    student_rows = "".join(student_rows) or (
+        "<tr><td class='empty' colspan='3'>"
+        "<strong>Belum ada mahasiswa</strong>"
+        "<span>Tambahkan mahasiswa bimbingan untuk mulai mencatat progres.</span>"
+        "</td></tr>"
+    )
     student_options = "".join(
         f"<option value='{html.escape(row['id'], quote=True)}'>"
         f"{html.escape(row['name'])} ({html.escape(row['nim'])})</option>"
@@ -229,89 +244,347 @@ def dashboard():
     review_row_html = []
     for row in reviews:
         actions = (
-            f"<button onclick=\"approveReview('{row['id']}')\">Setujui</button>"
+            f"<button class='button button-small' onclick=\"approveReview(event, '{row['id']}')\">"
+            "Setujui</button>"
             if row["approval_status"] == "Menunggu persetujuan dosen"
             else ""
         )
         if row["approval_status"] == "Disetujui dosen":
-            actions += f"<button onclick=\"sendFeedback('{row['id']}')\">Catat demo feedback</button>"
+            actions += (
+                f"<button class='button button-small button-light' "
+                f"onclick=\"sendFeedback(event, '{row['id']}')\">Catat demo feedback</button>"
+            )
         review_row_html.append(
-            f"<tr><td>{html.escape(row['student_name'])}</td><td>{html.escape(row['chapter'])}</td>"
-            f"<td>{html.escape(row['approval_status'])}</td>"
-            f"<td><a href='/api/reviews/{row['id']}/draft'>Draf</a> · "
-            f"<a href='/api/reviews/{row['id']}/report?format=docx'>DOCX</a> · "
-            f"<a href='/api/reviews/{row['id']}/report?format=pdf'>PDF</a><br>{actions}</td></tr>"
+            f"<tr><td><strong>{html.escape(row['student_name'])}</strong>"
+            f"<span class='subcell'>{html.escape(row['file_name'])}</span></td>"
+            f"<td>{html.escape(row['chapter'])}</td>"
+            f"<td><span class='status'>{html.escape(row['approval_status'])}</span></td>"
+            f"<td><div class='actions'>"
+            f"<a href='/api/reviews/{row['id']}/draft'>Draf feedback</a>"
+            f"<a href='/api/reviews/{row['id']}/report?format=docx'>DOCX</a>"
+            f"<a href='/api/reviews/{row['id']}/report?format=pdf'>PDF</a>"
+            f"{actions}</div></td></tr>"
         )
-    review_rows = "".join(review_row_html) or "<tr><td colspan='4'>Belum ada pemeriksaan</td></tr>"
+    review_rows = "".join(review_row_html) or (
+        "<tr><td class='empty' colspan='4'>"
+        "<strong>Belum ada pemeriksaan</strong>"
+        "<span>Hasil pemeriksaan dokumen akan tampil di sini.</span>"
+        "</td></tr>"
+    )
 
     return f"""
-    <!doctype html>
+    <!DOCTYPE html>
     <html lang="id">
     <head>
-      <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-      <title>AI Dosbing MVP</title>
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width, initial-scale=1">
+      <meta name="theme-color" content="#123a35">
+      <title>AI Dosbing — Ruang Dosen</title>
       <style>
-        body {{ font-family: Arial, sans-serif; margin: 0; background: #f4f7fb; color: #172033; }}
-        header {{ background: #153b66; color: white; padding: 22px 32px; }}
-        main {{ max-width: 1100px; margin: auto; padding: 24px; }}
-        .grid {{ display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }}
-        .card {{ background: white; border-radius: 10px; padding: 18px; box-shadow: 0 2px 10px #dbe3ef; }}
-        table {{ width: 100%; border-collapse: collapse; }} th, td {{ text-align: left; padding: 10px; border-bottom: 1px solid #e8edf4; }}
-        input, button {{ padding: 10px; margin: 4px 2px; }} button {{ background: #153b66; color: white; border: 0; border-radius: 5px; cursor: pointer; }}
-        @media (max-width: 700px) {{ .grid {{ grid-template-columns: 1fr; }} }}
+        :root {{
+          color-scheme: light;
+          --ink: #192e2a;
+          --muted: #687b75;
+          --line: #e5ece8;
+          --paper: #ffffff;
+          --canvas: #f4f7f4;
+          --green: #176b54;
+          --green-dark: #123a35;
+          --mint: #eaf4ef;
+          --amber: #a15c12;
+          --shadow: 0 12px 34px rgba(24, 54, 44, .06);
+        }}
+        * {{ box-sizing: border-box; }}
+        body {{
+          margin: 0; background: var(--canvas); color: var(--ink);
+          font: 15px/1.55 Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+        }}
+        header {{
+          color: white; background: var(--green-dark);
+          border-bottom: 1px solid rgba(255,255,255,.1);
+        }}
+        .topbar {{
+          max-width: 1180px; min-height: 72px; margin: auto; padding: 14px 28px;
+          display: flex; align-items: center; justify-content: space-between; gap: 20px;
+        }}
+        .brand {{ display: flex; align-items: center; gap: 12px; }}
+        .brand-mark {{
+          width: 40px; height: 40px; display: grid; place-items: center;
+          border-radius: 13px; background: rgba(255,255,255,.13);
+          color: #d4f1e3; font-size: 21px; font-weight: 750;
+        }}
+        .brand-name {{ font-size: 18px; font-weight: 750; letter-spacing: -.3px; }}
+        .brand-caption {{ color: #b8d0c8; font-size: 12px; }}
+        .topbar-note {{ color: #d3e2dc; font-size: 13px; }}
+        main {{ max-width: 1180px; margin: auto; padding: 34px 28px 56px; }}
+        .page-heading {{
+          display: flex; justify-content: space-between; align-items: end;
+          gap: 20px; margin-bottom: 24px;
+        }}
+        .eyebrow {{
+          color: var(--green); font-size: 11px; font-weight: 800;
+          letter-spacing: 1.4px; text-transform: uppercase;
+        }}
+        h1 {{ margin: 4px 0; font-size: clamp(27px, 4vw, 36px); letter-spacing: -1.2px; line-height: 1.15; }}
+        .lead {{ margin: 8px 0 0; color: var(--muted); }}
+        .demo-badge {{
+          flex: 0 0 auto; border: 1px solid #ead7ae; border-radius: 999px;
+          background: #fff8e8; color: #865510; padding: 7px 12px;
+          font-size: 12px; font-weight: 700;
+        }}
+        .notice {{
+          display: flex; gap: 12px; align-items: flex-start;
+          padding: 14px 16px; margin-bottom: 20px; border: 1px solid #eadbb8;
+          border-radius: 12px; background: #fffaf0; color: #73551e;
+        }}
+        .notice strong {{ color: #5d4213; }}
+        .notice-icon {{ font-weight: 800; }}
+        .stats {{
+          display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px;
+          margin-bottom: 20px;
+        }}
+        .stat, .card {{
+          border: 1px solid var(--line); border-radius: 16px;
+          background: var(--paper); box-shadow: var(--shadow);
+        }}
+        .stat {{ padding: 17px 19px; }}
+        .stat-label {{ color: var(--muted); font-size: 13px; }}
+        .stat-value {{ margin-top: 3px; font-size: 27px; line-height: 1.3; font-weight: 760; letter-spacing: -.7px; }}
+        .workspace {{ display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; }}
+        .card {{ padding: 22px; min-width: 0; }}
+        .section-heading {{ margin-bottom: 18px; }}
+        .section-heading h2 {{ margin: 0; font-size: 18px; letter-spacing: -.25px; }}
+        .section-heading p {{ margin: 4px 0 0; color: var(--muted); font-size: 13px; }}
+        .field-grid {{ display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }}
+        .field {{ display: flex; flex-direction: column; gap: 6px; min-width: 0; }}
+        .field-wide {{ grid-column: 1 / -1; }}
+        label {{ font-size: 12px; font-weight: 700; color: #3c514b; }}
+        input, select {{
+          width: 100%; min-height: 43px; padding: 10px 12px;
+          border: 1px solid #dbe4df; border-radius: 9px; background: #fff;
+          color: var(--ink); font: inherit; font-size: 14px;
+        }}
+        input[type=file] {{ padding: 7px; color: var(--muted); }}
+        input:focus, select:focus {{
+          outline: 3px solid rgba(23,107,84,.13); border-color: var(--green);
+        }}
+        .field-help {{ color: var(--muted); font-size: 11px; }}
+        .button {{
+          display: inline-flex; min-height: 40px; align-items: center; justify-content: center;
+          gap: 8px; border: 0; border-radius: 9px; padding: 9px 15px;
+          background: var(--green); color: white; font: inherit; font-size: 13px;
+          font-weight: 720; cursor: pointer; transition: background .15s, transform .15s;
+        }}
+        .button:hover {{ background: #105940; transform: translateY(-1px); }}
+        .button:focus-visible, a:focus-visible {{ outline: 3px solid #a4d9bd; outline-offset: 2px; }}
+        .button:disabled {{ cursor: wait; opacity: .65; transform: none; }}
+        .button-light {{ background: var(--mint); color: var(--green-dark); }}
+        .button-light:hover {{ background: #d9ebe1; }}
+        .button-small {{ min-height: 31px; padding: 5px 10px; font-size: 11px; }}
+        .form-footer {{ display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 15px; }}
+        .feedback {{ min-height: 18px; color: var(--muted); font-size: 12px; }}
+        .feedback.error {{ color: #b42318; }}
+        .feedback.success {{ color: var(--green); }}
+        .data-card {{ margin-top: 16px; overflow: hidden; }}
+        .data-card-header {{
+          display: flex; align-items: center; justify-content: space-between; gap: 16px;
+          padding: 19px 22px 13px;
+        }}
+        .data-card-header h2 {{ margin: 0; font-size: 18px; }}
+        .data-card-header span {{ color: var(--muted); font-size: 12px; }}
+        .table-wrap {{ overflow-x: auto; }}
+        table {{ width: 100%; border-collapse: collapse; text-align: left; }}
+        th {{ padding: 10px 16px; background: #f8faf8; color: #74847e; font-size: 10px; font-weight: 750; letter-spacing: .8px; text-transform: uppercase; }}
+        td {{ padding: 13px 16px; border-top: 1px solid #edf1ee; vertical-align: middle; font-size: 13px; }}
+        .subcell {{ display: block; max-width: 360px; overflow: hidden; color: var(--muted); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }}
+        .status {{ display: inline-block; border-radius: 999px; padding: 4px 9px; background: var(--mint); color: #285d49; font-size: 11px; font-weight: 680; }}
+        .actions {{ display: flex; align-items: center; flex-wrap: wrap; gap: 7px; min-width: 190px; }}
+        .actions a {{ color: var(--green); font-size: 11px; font-weight: 680; text-decoration: none; }}
+        .actions a:hover {{ text-decoration: underline; }}
+        .empty {{ padding: 26px 16px; color: var(--muted); text-align: center; }}
+        .empty strong, .empty span {{ display: block; }}
+        .empty strong {{ color: var(--ink); }}
+        footer {{ padding: 18px; color: #7a8983; text-align: center; font-size: 11px; }}
+        @media (max-width: 760px) {{
+          .topbar {{ padding: 12px 18px; }} .topbar-note {{ display: none; }}
+          main {{ padding: 26px 16px 42px; }}
+          .page-heading {{ align-items: flex-start; flex-direction: column; }}
+          .stats {{ gap: 9px; }} .stat {{ padding: 13px; }} .stat-value {{ font-size: 23px; }}
+          .workspace {{ grid-template-columns: 1fr; }}
+          .card {{ padding: 18px; }}
+        }}
+        @media (max-width: 450px) {{
+          .stats {{ grid-template-columns: 1fr; }}
+          .field-grid {{ grid-template-columns: 1fr; }}
+          .field-wide {{ grid-column: auto; }}
+          .data-card-header {{ align-items: flex-start; flex-direction: column; gap: 2px; }}
+          th, td {{ padding: 10px 12px; }}
+        }}
       </style>
     </head>
     <body>
-      <header><h1>AI Dosbing</h1><div>Asisten bimbingan skripsi berbasis WhatsApp (MVP demo)</div></header>
+      <header>
+        <div class="topbar">
+          <div class="brand">
+            <div class="brand-mark" aria-hidden="true">A</div>
+            <div><div class="brand-name">AI Dosbing</div><div class="brand-caption">Ruang kerja dosen pembimbing</div></div>
+          </div>
+          <div class="topbar-note">Bimbingan skripsi, lebih teratur.</div>
+        </div>
+      </header>
       <main>
-        <div class="grid">
-          <section class="card"><h2>Tambah mahasiswa</h2>
+        <section class="page-heading">
+          <div>
+            <div class="eyebrow">Dashboard pembimbing</div>
+            <h1>Selamat datang, Dosen</h1>
+            <p class="lead">Pantau mahasiswa dan kelola catatan bimbingan dari satu tempat.</p>
+          </div>
+          <span class="demo-badge">MODE PROTOTIPE</span>
+        </section>
+        <div class="notice" role="note">
+          <span class="notice-icon" aria-hidden="true">!</span>
+          <div><strong>Analisis AI dan pengiriman WhatsApp belum aktif.</strong>
+          Hasil pemeriksaan adalah placeholder untuk demo. Jangan unggah dokumen sensitif.</div>
+        </div>
+        <section class="stats" aria-label="Ringkasan bimbingan">
+          <div class="stat"><div class="stat-label">Mahasiswa bimbingan</div><div class="stat-value">{len(students)}</div></div>
+          <div class="stat"><div class="stat-label">Sudah mengirim dokumen</div><div class="stat-value">{submitted_students}</div></div>
+          <div class="stat"><div class="stat-label">Menunggu persetujuan</div><div class="stat-value">{pending_reviews}</div></div>
+        </section>
+        <div class="workspace">
+          <section class="card">
+            <div class="section-heading"><h2>Tambah mahasiswa</h2><p>Catat mahasiswa bimbingan baru.</p></div>
             <form onsubmit="addStudent(event)">
-              <input id="name" placeholder="Nama" required>
-              <input id="nim" placeholder="NIM" required>
-              <input id="title" placeholder="Judul skripsi" required>
-              <button>Daftar</button>
+              <div class="field-grid">
+                <div class="field"><label for="name">Nama mahasiswa</label><input id="name" name="name" placeholder="Contoh: Andi Pratama" required maxlength="120"></div>
+                <div class="field"><label for="nim">NIM</label><input id="nim" name="nim" placeholder="Nomor induk mahasiswa" required maxlength="40"></div>
+                <div class="field field-wide"><label for="title">Judul skripsi</label><input id="title" name="title" placeholder="Masukkan judul penelitian" required maxlength="500"></div>
+              </div>
+              <div class="form-footer"><span class="feedback" id="student-feedback" aria-live="polite"></span><button class="button" id="student-submit">Tambah mahasiswa</button></div>
             </form>
           </section>
-          <section class="card"><h2>Unggah dokumen</h2>
+          <section class="card">
+            <div class="section-heading"><h2>Unggah dokumen</h2><p>Pemeriksaan demo per bab, maksimal 20 MB.</p></div>
             <form onsubmit="uploadDocument(event)">
-              <select id="student-id" required><option value="">Pilih mahasiswa</option>{student_options}</select>
-              <input id="chapter" placeholder="Bab I" required>
-              <input id="file" type="file" accept=".pdf,.doc,.docx" required>
-              <button>Periksa</button>
+              <div class="field-grid">
+                <div class="field"><label for="student-id">Mahasiswa</label><select id="student-id" required><option value="">Pilih mahasiswa</option>{student_options}</select></div>
+                <div class="field"><label for="chapter">Bab yang diperiksa</label><input id="chapter" name="chapter" placeholder="Contoh: Bab I" required maxlength="80"></div>
+                <div class="field field-wide"><label for="file">Dokumen skripsi</label><input id="file" name="file" type="file" accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" required><span class="field-help">Format yang didukung: PDF dan DOCX. PDF hasil scan belum didukung.</span></div>
+              </div>
+              <div class="form-footer"><span class="feedback" id="upload-feedback" aria-live="polite"></span><button class="button" id="upload-submit">Unggah &amp; periksa</button></div>
             </form>
           </section>
         </div>
-        <section class="card" style="margin-top:16px"><h2>Mahasiswa</h2>
-          <table><thead><tr><th>Nama</th><th>NIM</th><th>Status</th></tr></thead><tbody>{student_rows}</tbody></table>
+        <section class="card data-card">
+          <div class="data-card-header"><h2>Mahasiswa bimbingan</h2><span>{len(students)} mahasiswa terdaftar</span></div>
+          <div class="table-wrap"><table><thead><tr><th>Mahasiswa</th><th>NIM</th><th>Status progres</th></tr></thead><tbody>{student_rows}</tbody></table></div>
         </section>
-        <section class="card" style="margin-top:16px"><h2>Pemeriksaan terbaru</h2>
-          <table><thead><tr><th>Mahasiswa</th><th>Bab</th><th>Persetujuan</th><th>Feedback dikirim</th></tr></thead><tbody>{review_rows}</tbody></table>
+        <section class="card data-card">
+          <div class="data-card-header"><h2>Pemeriksaan terbaru</h2><span>{len(reviews)} hasil terakhir</span></div>
+          <div class="table-wrap"><table><thead><tr><th>Mahasiswa &amp; dokumen</th><th>Bab</th><th>Persetujuan</th><th>Aksi</th></tr></thead><tbody>{review_rows}</tbody></table></div>
         </section>
       </main>
+      <footer>AI Dosbing · Prototipe awal untuk uji alur bimbingan</footer>
       <script>
+        async function submitForm(url, options, button, feedback) {{
+          button.disabled = true;
+          feedback.className = 'feedback';
+          feedback.textContent = 'Sedang diproses…';
+          try {{
+            const response = await fetch(url, options);
+            const result = await response.json().catch(() => ({{}}));
+            if (!response.ok) {{
+              const detail = result.detail || 'Permintaan gagal. Periksa isian dan coba lagi.';
+              throw new Error(detail);
+            }}
+            return result;
+          }} catch (error) {{
+            feedback.className = 'feedback error';
+            feedback.textContent = error.message || 'Tidak dapat terhubung ke server.';
+            button.disabled = false;
+            return null;
+          }}
+        }}
         async function addStudent(event) {{
           event.preventDefault();
-          const response = await fetch('/api/students', {{method:'POST', headers:{{'Content-Type':'application/json'}}, body:JSON.stringify({{'name':document.getElementById('name').value,'nim':document.getElementById('nim').value,'title':document.getElementById('title').value}})}});
-          if(response.ok) location.reload(); else alert(await response.text());
+          const button = document.getElementById('student-submit');
+          const feedback = document.getElementById('student-feedback');
+          const result = await submitForm('/api/students', {{
+            method:'POST',
+            headers:{{'Content-Type':'application/json'}},
+            body:JSON.stringify({{
+              name:document.getElementById('name').value,
+              nim:document.getElementById('nim').value,
+              title:document.getElementById('title').value
+            }})
+          }}, button, feedback);
+          if(result) {{
+            feedback.className = 'feedback success';
+            feedback.textContent = 'Mahasiswa berhasil ditambahkan.';
+            setTimeout(() => location.reload(), 350);
+          }}
         }}
         async function uploadDocument(event) {{
           event.preventDefault();
+          const button = document.getElementById('upload-submit');
+          const feedback = document.getElementById('upload-feedback');
+          const selectedFile = document.getElementById('file').files[0];
+          if (!selectedFile) {{
+            feedback.className = 'feedback error';
+            feedback.textContent = 'Pilih dokumen PDF atau DOCX.';
+            return;
+          }}
+          if (selectedFile.size > 20 * 1024 * 1024) {{
+            feedback.className = 'feedback error';
+            feedback.textContent = 'Ukuran dokumen melebihi batas 20 MB.';
+            return;
+          }}
+          if (!/\\.(pdf|docx)$/i.test(selectedFile.name)) {{
+            feedback.className = 'feedback error';
+            feedback.textContent = 'Format tidak didukung. Pilih file PDF atau DOCX.';
+            return;
+          }}
           const form = new FormData();
           form.append('chapter', document.getElementById('chapter').value);
-          form.append('file', document.getElementById('file').files[0]);
-          const response = await fetch('/api/students/' + document.getElementById('student-id').value + '/documents', {{method:'POST', body:form}});
-          if(response.ok) location.reload(); else alert(await response.text());
+          form.append('file', selectedFile);
+          const studentId = document.getElementById('student-id').value;
+          const result = await submitForm('/api/students/' + encodeURIComponent(studentId) + '/documents', {{
+            method:'POST', body:form
+          }}, button, feedback);
+          if(result) {{
+            feedback.className = 'feedback success';
+            feedback.textContent = 'Dokumen diproses; memuat hasil pemeriksaan demo…';
+            setTimeout(() => location.reload(), 500);
+          }}
         }}
-        async function approveReview(id) {{
-          const response = await fetch('/api/reviews/' + id + '/approve', {{method:'POST'}});
-          if(response.ok) location.reload(); else alert(await response.text());
+        async function approveReview(event, id) {{
+          if(!confirm('Setujui catatan revisi ini?')) return;
+          const button = event.currentTarget;
+          button.disabled = true;
+          try {{
+            const response = await fetch('/api/reviews/' + encodeURIComponent(id) + '/approve', {{method:'POST'}});
+            const result = await response.json().catch(() => ({{}}));
+            if(!response.ok) throw new Error(result.detail || 'Persetujuan gagal.');
+            location.reload();
+          }} catch(error) {{
+            button.disabled = false;
+            alert(error.message || 'Tidak dapat menghubungi server.');
+          }}
         }}
-        async function sendFeedback(id) {{
-          const response = await fetch('/api/reviews/' + id + '/send', {{method:'POST'}});
-          const result = await response.json();
-          alert(result.status);
-          if(response.ok) location.reload();
+        async function sendFeedback(event, id) {{
+          if(!confirm('Catat pengiriman demo? Pesan WhatsApp sungguhan tidak dikirim.')) return;
+          const button = event.currentTarget;
+          button.disabled = true;
+          try {{
+            const response = await fetch('/api/reviews/' + encodeURIComponent(id) + '/send', {{method:'POST'}});
+            const result = await response.json().catch(() => ({{}}));
+            if(!response.ok) throw new Error(result.detail || 'Tidak dapat mencatat feedback.');
+            alert(result.status || 'Selesai.');
+            location.reload();
+          }} catch(error) {{
+            button.disabled = false;
+            alert(error.message || 'Tidak dapat menghubungi server.');
+          }}
         }}
       </script>
     </body>

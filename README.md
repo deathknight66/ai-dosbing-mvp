@@ -12,6 +12,7 @@ uvicorn app:app --host 0.0.0.0 --port 8000
 ```
 
 Buka `http://localhost:8000`.
+Dashboard menyediakan ringkasan progres, pendaftaran mahasiswa, unggah PDF/DOCX, persetujuan dosen, dan ekspor laporan. Dokumen hanya diproses lokal pada mode development.
 
 ## Deployment demo gratis
 
@@ -19,6 +20,7 @@ Frontend statis dipublikasikan melalui GitHub Pages:
 https://deathknight66.github.io/ai-dosbing-mvp/
 
 Frontend demo tidak tersambung ke backend dan tidak menyimpan data secara persisten.
+Tampilan demo publik disamakan dengan dashboard lokal, dengan indikator jumlah mahasiswa dan progres simulasi yang tersimpan di browser.
 Konfigurasi `render.yaml` meminta paket web service gratis. Backend belum di-deploy publik dan Render mungkin tetap meminta metode pembayaran untuk membuat Blueprint. Blueprint mengaktifkan autentikasi HTTP Basic dan menghasilkan password acak; username default `admin`, sedangkan password dapat dilihat di environment service setelah dibuat. Jangan hapus perlindungan autentikasi saat backend dapat diakses publik.
 
 Paket gratis tidak memiliki disk persisten dan dapat tertidur saat tidak aktif. Database SQLite dan dokumen unggahan dapat hilang saat restart/deploy; gunakan hanya untuk demo, bukan data bimbingan sebenarnya.

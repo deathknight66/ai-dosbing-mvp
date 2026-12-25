@@ -7,12 +7,21 @@ import uuid
 
 from docx import Document
 from fastapi.testclient import TestClient
+import pytest
 
 import app as app_module
 from app import app
 
 
 client = TestClient(app)
+
+
+@pytest.fixture(autouse=True)
+def isolate_database(tmp_path, monkeypatch):
+    monkeypatch.setattr(app_module, "DB_PATH", tmp_path / "test.sqlite3")
+    monkeypatch.setattr(app_module, "UPLOAD_DIR", tmp_path / "uploads")
+    app_module.UPLOAD_DIR.mkdir()
+    app_module.initialize_database()
 
 
 def make_docx(text):
