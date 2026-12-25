@@ -1,9 +1,9 @@
 # PRODUCT REQUIREMENTS DOCUMENT (PRD)
 # AI DOSBING — WhatsApp-Based Thesis Supervision Assistant
 
-**Versi:** 1.0  
+**Versi:** 1.1
 **Tanggal:** 25 Desember 2026  
-**Status:** Initial Product Specification  
+**Status:** Spesifikasi awal dengan catatan implementasi prototipe
 **Platform:** WhatsApp AI Agent + Web Dashboard (opsional)  
 **Model:** SaaS / Multi-Dosen  
 **Product Owner:** DataSign
@@ -616,3 +616,39 @@ Setelah MVP selesai, dosen cukup menggunakan WhatsApp untuk:
 **Core Value Proposition:**
 
 "AI Dosbing membantu dosen memeriksa skripsi, memberikan rekomendasi revisi, dan memantau progres mahasiswa melalui WhatsApp dalam satu sistem terintegrasi."
+
+## 15. Status Implementasi Prototipe (25 Desember 2026)
+
+Bagian ini mencatat keadaan kode dan deployment saat ini. Keberadaan prototipe tidak berarti target MVP atau KPI pada PRD telah terpenuhi.
+
+### 15.1 Implementasi yang tersedia
+
+- Backend FastAPI dengan SQLite untuk satu lingkungan demo.
+- Pendaftaran dan daftar mahasiswa menggunakan nama, NIM, dan judul skripsi.
+- Unggah PDF berbasis teks dan DOCX, ekstraksi teks, serta pembatasan ukuran 20 MB. PDF hasil scan tanpa lapisan teks belum didukung OCR.
+- Versi dokumen per bab, status bimbingan yang dapat diubah, dan histori dokumen/hasil pemeriksaan.
+- Perbandingan teks dua versi terakhir pada bab yang sama.
+- Hasil pemeriksaan demonstrasi yang secara eksplisit menyatakan bahwa analisis AI belum dikonfigurasi; hasil bukan deteksi typo atau penilaian akademik.
+- Penyuntingan temuan, penyusunan draf feedback, persetujuan dosen sebelum pencatatan pengiriman, dan ekspor laporan DOCX/PDF.
+- Endpoint ringkasan aktivitas harian dan mingguan berdasarkan data yang tersimpan.
+- Dashboard demo statis GitHub Pages: https://deathknight66.github.io/ai-dosbing-mvp/. Data hanya berada sementara di browser dan tidak tersimpan ke backend.
+- Source code dan konfigurasi backend: https://github.com/deathknight66/ai-dosbing-mvp.
+
+### 15.2 Belum tersedia / memerlukan layanan atau pekerjaan lanjutan
+
+- Integrasi WhatsApp Business Platform, webhook terverifikasi, pengiriman pesan sungguhan, status delivery, dan penjadwal laporan harian.
+- LLM untuk review typo, tata bahasa, format, sitasi, metodologi, dan substansi. Adapter sekarang tidak menjalankan analisis AI.
+- OCR untuk dokumen hasil scan; format DOC lama juga belum didukung untuk ekstraksi.
+- Autentikasi, role-based access control, isolasi data multi-dosen/multi-institusi, dan dashboard production yang terhubung dengan API.
+- Database PostgreSQL, antrean/background worker, object storage persisten, retry, audit log, retensi/penghapusan dokumen, dan enkripsi storage.
+- Google Drive, similarity checking, template/pedoman kampus, serta laporan mingguan terjadwal.
+- Pengujian pilot dan seluruh KPI pada bagian 12. Tidak ada target KPI yang diklaim telah tercapai.
+
+### 15.3 Status deployment dan batasan biaya
+
+- GitHub Pages hanya menyajikan frontend statis/demo; tidak menjalankan backend, pemrosesan dokumen, penyimpanan, atau pengiriman WhatsApp.
+- Konfigurasi Render tersedia, tetapi akun Render meminta metode pembayaran untuk membuat Blueprint. Deployment backend belum dibuat.
+- Akun Hugging Face yang digunakan menonaktifkan Docker pada opsi gratis yang terlihat saat pembuatan Space; backend FastAPI belum diterapkan di sana.
+- Karena tidak tersedia hosting backend persisten gratis yang terkonfirmasi dan kredensial layanan eksternal belum diberikan, seluruh fitur produksi belum dapat dideploy atau diaktifkan. Deployment backend memerlukan hosting yang mendukung Python dan penyimpanan persisten; WhatsApp/LLM memerlukan konfigurasi serta kredensial resmi.
+
+**Perubahan status:** prototipe lokal/backend dan demo frontend sudah tersedia; integrasi produksi serta kriteria “MVP wajib” tetap belum selesai sampai prasyarat pada bagian 15.2–15.3 dipenuhi.

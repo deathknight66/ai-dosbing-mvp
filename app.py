@@ -1,15 +1,19 @@
 import os
+import difflib
+import html
+import json
 import sqlite3
 import uuid
+import zipfile
+import textwrap
 from datetime import date, datetime, timezone
 from pathlib import Path
-from typing import Optional
 
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.responses import HTMLResponse, Response
 
 BASE_DIR = Path(__file__).resolve().parent
-DATA_DIR = BASE_DIR / "data"
+DATA_DIR = Path(os.environ.get("AI_DOSBING_DATA_DIR", BASE_DIR / "data"))
 UPLOAD_DIR = DATA_DIR / "uploads"
 DB_PATH = DATA_DIR / "ai_dosbing.sqlite3"
 DATA_DIR.mkdir(parents=True, exist_ok=True)
@@ -21,6 +25,7 @@ app = FastAPI(title="AI Dosbing", version="0.1.0")
 def db():
     connection = sqlite3.connect(DB_PATH)
     connection.row_factory = sqlite3.Row
+    connection.execute("PRAGMA foreign_keys = ON")
     return connection
 
 
@@ -76,55 +81,50 @@ def now_iso():
     return datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
 
 
-def extract_text(file_path: Path, file_name: str) -> str:
+def decode_review(row):
+    result = dict(row)
+    result["findings"] = json.loads(result["findings"])
+    return result
+
+
+def date_window(days):
+    end = date.today()
+    start = date.fromordinal(end.toordinal() - days + 1)
+    return start.isoformat(), end.isoformat()
+
+
+def extract_text(file_path: Path) -> str:
     suffix = file_path.suffix.lower()
     if suffix == ".docx":
-        try:
-            from docx import Document
+        from docx import Document
 
-            document = Document(file_path)
-            return "\n".join(paragraph.text for paragraph in document.paragraphs)
-        except Exception:
-            return ""
+        document = Document(file_path)
+        return "\n".join(paragraph.text for paragraph in document.paragraphs)
     if suffix == ".pdf":
-        try:
-            import fitz
+        import fitz
 
-            document = fitz.open(file_path)
+        with fitz.open(file_path) as document:
             return "\n".join(page.get_text() for page in document)
-        except Exception:
-            return ""
-    return file_name
+    raise ValueError(f"Format {suffix or '(tanpa ekstensi)'} belum didukung untuk ekstraksi teks")
 
 
 def mock_review(text: str, chapter: str):
     cleaned = text.strip()
-    sample = cleaned[:900] if cleaned else "Dokumen tidak dapat diekstrak."
     words = len(cleaned.split())
-    findings = [
-        {
-            "location": "Halaman/area belum tersedia",
-            "category": "ekstraksi",
-            "finding": "Pastikan dokumen dapat dibaca dan teks tersimpan dengan benar.",
-            "recommendation": "Gunakan dokumen PDF/DOCX dengan teks yang dapat diseleksi.",
-            "priority": "Wajib",
-        },
-        {
-            "location": chapter,
-            "category": "struktur",
-            "finding": "Perlu verifikasi bahwa rumusan masalah, tujuan, metode, dan kesimpulan konsisten.",
-            "recommendation": "Lakukan pemeriksaan konteks akademik dan tandai ketidakpastian untuk dosen.",
-            "priority": "Perlu diperbaiki",
-        },
-    ]
-    if words == 0:
-        findings[0]["priority"] = "Wajib"
+    findings = [{
+        "location": chapter,
+        "category": "review_manual",
+        "finding": "Pemeriksaan AI belum terhubung; isi dokumen berhasil diekstrak.",
+        "recommendation": "Tinjau ejaan, bahasa, format, sitasi, metodologi, dan konsistensi akademik secara manual.",
+        "priority": "Perlu diperbaiki",
+        "certainty": "Belum dinilai",
+    }]
     summary = (
-        f"Pemeriksaan awal {chapter} selesai pada mode MVP. "
-        f"Jumlah perkiraan kata: {words}. Hasil berikut adalah demonstrasi dan "
-        "harus diverifikasi dosen sebelum dikirim."
+        f"Teks {chapter} berhasil diekstrak ({words} kata). "
+        "Analisis AI belum dikonfigurasi; catatan ini adalah pengingat pemeriksaan manual, "
+        "bukan temuan kesalahan otomatis."
     )
-    return summary, findings, sample
+    return summary, findings
 
 
 @app.get("/", response_class=HTMLResponse)
@@ -144,15 +144,33 @@ def dashboard():
         ).fetchall()
 
     student_rows = "".join(
-        f"<tr><td>{row['name']}</td><td>{row['nim']}</td><td>{row['status']}</td></tr>"
+        f"<tr><td>{html.escape(row['name'])}</td><td>{html.escape(row['nim'])}</td>"
+        f"<td>{html.escape(row['status'])}</td></tr>"
         for row in students
     ) or "<tr><td colspan='3'>Belum ada mahasiswa</td></tr>"
+    student_options = "".join(
+        f"<option value='{html.escape(row['id'], quote=True)}'>"
+        f"{html.escape(row['name'])} ({html.escape(row['nim'])})</option>"
+        for row in students
+    )
 
-    review_rows = "".join(
-        f"<tr><td>{row['student_name']}</td><td>{row['chapter']}</td>"
-        f"<td>{row['approval_status']}</td><td>{'Ya' if row['feedback_sent'] else 'Belum'}</td></tr>"
-        for row in reviews
-    ) or "<tr><td colspan='4'>Belum ada pemeriksaan</td></tr>"
+    review_row_html = []
+    for row in reviews:
+        actions = (
+            f"<button onclick=\"approveReview('{row['id']}')\">Setujui</button>"
+            if row["approval_status"] == "Menunggu persetujuan dosen"
+            else ""
+        )
+        if row["approval_status"] == "Disetujui dosen":
+            actions += f"<button onclick=\"sendFeedback('{row['id']}')\">Catat demo feedback</button>"
+        review_row_html.append(
+            f"<tr><td>{html.escape(row['student_name'])}</td><td>{html.escape(row['chapter'])}</td>"
+            f"<td>{html.escape(row['approval_status'])}</td>"
+            f"<td><a href='/api/reviews/{row['id']}/draft'>Draf</a> · "
+            f"<a href='/api/reviews/{row['id']}/report?format=docx'>DOCX</a> · "
+            f"<a href='/api/reviews/{row['id']}/report?format=pdf'>PDF</a><br>{actions}</td></tr>"
+        )
+    review_rows = "".join(review_row_html) or "<tr><td colspan='4'>Belum ada pemeriksaan</td></tr>"
 
     return f"""
     <!doctype html>
@@ -185,7 +203,7 @@ def dashboard():
           </section>
           <section class="card"><h2>Unggah dokumen</h2>
             <form onsubmit="uploadDocument(event)">
-              <input id="student-id" placeholder="ID mahasiswa" required>
+              <select id="student-id" required><option value="">Pilih mahasiswa</option>{student_options}</select>
               <input id="chapter" placeholder="Bab I" required>
               <input id="file" type="file" accept=".pdf,.doc,.docx" required>
               <button>Periksa</button>
@@ -202,18 +220,27 @@ def dashboard():
       <script>
         async function addStudent(event) {{
           event.preventDefault();
-          const response = await fetch('/api/students', {{method:'POST', headers:{'{'}'Content-Type':'application/json'{'}'}, body:JSON.stringify({{'name':name.value,'nim':nim.value,'title':title.value}})}});
+          const response = await fetch('/api/students', {{method:'POST', headers:{{'Content-Type':'application/json'}}, body:JSON.stringify({{'name':document.getElementById('name').value,'nim':document.getElementById('nim').value,'title':document.getElementById('title').value}})}});
           if(response.ok) location.reload(); else alert(await response.text());
         }}
         async function uploadDocument(event) {{
           event.preventDefault();
           const form = new FormData();
-          form.append('chapter', chapter.value);
-          form.append('file', file.files[0]);
-          const response = await fetch('/api/students/' + studentIdValue() + '/documents', {{method:'POST', body:form}});
+          form.append('chapter', document.getElementById('chapter').value);
+          form.append('file', document.getElementById('file').files[0]);
+          const response = await fetch('/api/students/' + document.getElementById('student-id').value + '/documents', {{method:'POST', body:form}});
           if(response.ok) location.reload(); else alert(await response.text());
         }}
-        function studentIdValue() {{ return document.getElementById('student-id').value; }}
+        async function approveReview(id) {{
+          const response = await fetch('/api/reviews/' + id + '/approve', {{method:'POST'}});
+          if(response.ok) location.reload(); else alert(await response.text());
+        }}
+        async function sendFeedback(id) {{
+          const response = await fetch('/api/reviews/' + id + '/send', {{method:'POST'}});
+          const result = await response.json();
+          alert(result.status);
+          if(response.ok) location.reload();
+        }}
       </script>
     </body>
     </html>
@@ -258,8 +285,8 @@ async def upload_document(
         raise HTTPException(404, "Mahasiswa tidak ditemukan")
 
     suffix = Path(file.filename or "").suffix.lower()
-    if suffix not in {".pdf", ".docx", ".doc"}:
-        raise HTTPException(400, "Format wajib PDF, DOCX, atau DOC")
+    if suffix not in {".pdf", ".docx"}:
+        raise HTTPException(400, "Format yang dapat diproses saat ini hanya PDF dan DOCX")
 
     document_id = str(uuid.uuid4())
     stored_name = f"{document_id}{suffix}"
@@ -269,10 +296,19 @@ async def upload_document(
         raise HTTPException(413, "Ukuran dokumen maksimum 20 MB")
     stored_path.write_bytes(content)
 
+    try:
+        text = extract_text(stored_path)
+    except (ValueError, RuntimeError, OSError, zipfile.BadZipFile, KeyError) as error:
+        stored_path.unlink(missing_ok=True)
+        raise HTTPException(422, f"Dokumen tidak dapat dibaca: {error}") from error
+    if not text.strip():
+        stored_path.unlink(missing_ok=True)
+        raise HTTPException(422, "Dokumen tidak berisi teks yang dapat diekstrak")
+
     with db() as connection:
         latest = connection.execute(
-            "SELECT COALESCE(MAX(version), 0) FROM documents WHERE student_id = ?",
-            (student_id,),
+            "SELECT COALESCE(MAX(version), 0) FROM documents WHERE student_id = ? AND chapter = ?",
+            (student_id, chapter),
         ).fetchone()[0]
         version = latest + 1
         connection.execute(
@@ -297,10 +333,8 @@ async def upload_document(
             (str(uuid.uuid4()), student_id, "document_uploaded", "Sedang diperiksa AI", date.today().isoformat()),
         )
 
-    text = extract_text(stored_path, file.filename or "")
-    summary, findings, _ = mock_review(text, chapter)
+    summary, findings = mock_review(text, chapter)
     review_id = str(uuid.uuid4())
-    import json
 
     with db() as connection:
         connection.execute(
@@ -340,11 +374,276 @@ def approve_review(review_id: str):
         ).fetchone()
         if not review:
             raise HTTPException(404, "Hasil pemeriksaan tidak ditemukan")
+        if review["feedback_sent"]:
+            raise HTTPException(409, "Feedback yang sudah dikirim tidak dapat diubah")
         connection.execute(
             "UPDATE review_results SET approval_status = ? WHERE id = ?",
             ("Disetujui dosen", review_id),
         )
+        document = connection.execute(
+            "SELECT student_id FROM documents WHERE id = ?", (review["document_id"],)
+        ).fetchone()
+        connection.execute(
+            "UPDATE students SET status = ? WHERE id = ?",
+            ("Revisi siap dikirim", document["student_id"]),
+        )
+        connection.execute(
+            "INSERT INTO supervision_logs VALUES (?, ?, ?, ?, ?)",
+            (
+                str(uuid.uuid4()),
+                document["student_id"],
+                "review_approved",
+                "Disetujui dosen",
+                date.today().isoformat(),
+            ),
+        )
     return {"status": "Disetujui dosen"}
+
+
+@app.get("/api/reviews")
+def list_reviews(status: str = ""):
+    query = """
+        SELECT r.*, d.student_id, d.chapter, d.file_name, d.version, s.name AS student_name
+        FROM review_results r
+        JOIN documents d ON d.id = r.document_id
+        JOIN students s ON s.id = d.student_id
+    """
+    parameters = ()
+    if status:
+        query += " WHERE r.approval_status = ?"
+        parameters = (status,)
+    query += " ORDER BY r.created_at DESC"
+    with db() as connection:
+        rows = connection.execute(query, parameters).fetchall()
+    return [decode_review(row) for row in rows]
+
+
+@app.get("/api/reviews/{review_id}")
+def get_review(review_id: str):
+    with db() as connection:
+        row = connection.execute(
+            """
+            SELECT r.*, d.student_id, d.chapter, d.file_name, d.version, d.uploaded_at,
+                   s.name AS student_name, s.nim, s.title AS thesis_title, s.status AS student_status
+            FROM review_results r
+            JOIN documents d ON d.id = r.document_id
+            JOIN students s ON s.id = d.student_id
+            WHERE r.id = ?
+            """,
+            (review_id,),
+        ).fetchone()
+    if not row:
+        raise HTTPException(404, "Hasil pemeriksaan tidak ditemukan")
+    return decode_review(row)
+
+
+@app.patch("/api/reviews/{review_id}")
+def edit_review(review_id: str, payload: dict):
+    findings = payload.get("findings")
+    if not isinstance(findings, list) or any(not isinstance(item, dict) for item in findings):
+        raise HTTPException(400, "findings harus berupa daftar objek")
+    with db() as connection:
+        review = connection.execute(
+            "SELECT * FROM review_results WHERE id = ?", (review_id,)
+        ).fetchone()
+        if not review:
+            raise HTTPException(404, "Hasil pemeriksaan tidak ditemukan")
+        if review["feedback_sent"]:
+            raise HTTPException(409, "Feedback yang sudah dikirim tidak dapat diubah")
+        connection.execute(
+            "UPDATE review_results SET findings = ?, approval_status = ? WHERE id = ?",
+            (json.dumps(findings, ensure_ascii=False), "Menunggu persetujuan dosen", review_id),
+        )
+    return {"status": "Menunggu persetujuan dosen", "findings": findings}
+
+
+@app.get("/api/reviews/{review_id}/draft")
+def feedback_draft(review_id: str):
+    review = get_review(review_id)
+    findings = review["findings"]
+    lines = [
+        f"Halo {review['student_name']}, berikut catatan bimbingan untuk {review['chapter']}:",
+        "",
+    ]
+    if findings:
+        for index, finding in enumerate(findings, start=1):
+            lines.append(
+                f"{index}. [{finding.get('priority', 'Catatan')}] "
+                f"{finding.get('location', review['chapter'])}: "
+                f"{finding.get('recommendation', finding.get('finding', 'Mohon ditinjau.'))}"
+            )
+    else:
+        lines.append("Belum ada catatan revisi.")
+    lines.extend(["", "Silakan tinjau dan kirimkan kembali dokumen revisi."])
+    return {
+        "draft": "\n".join(lines),
+        "approval_status": review["approval_status"],
+        "approval_required": review["approval_status"] != "Disetujui dosen",
+    }
+
+
+@app.get("/api/reviews/{review_id}/report")
+def export_review_report(review_id: str, format: str = "docx"):
+    if format not in {"docx", "pdf"}:
+        raise HTTPException(400, "Format laporan yang didukung: docx atau pdf")
+    review = get_review(review_id)
+    title = f"Laporan pemeriksaan - {review['student_name']} - {review['chapter']}"
+    lines = [
+        title,
+        f"NIM: {review['nim']}",
+        f"Judul: {review['thesis_title']}",
+        f"Dokumen: {review['file_name']} (revisi ke-{review['version']})",
+        f"Tanggal pemeriksaan: {review['created_at']}",
+        "",
+        review["summary"],
+        "",
+        "Temuan dan rekomendasi:",
+    ]
+    for index, finding in enumerate(review["findings"], start=1):
+        lines.append(
+            f"{index}. [{finding.get('priority', 'Catatan')}] "
+            f"{finding.get('location', review['chapter'])} - {finding.get('category', 'umum')}"
+        )
+        lines.append(f"   Temuan: {finding.get('finding', '')}")
+        lines.append(f"   Rekomendasi: {finding.get('recommendation', '')}")
+
+    if format == "docx":
+        from docx import Document
+        from io import BytesIO
+
+        document = Document()
+        document.add_heading(title, 0)
+        for line in lines[1:]:
+            document.add_paragraph(line)
+        output = BytesIO()
+        document.save(output)
+        media_type = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+        extension = "docx"
+        content = output.getvalue()
+    else:
+        import fitz
+
+        output = fitz.open()
+        wrapped_lines = []
+        for line in lines:
+            wrapped_lines.extend(textwrap.wrap(line, width=88) or [""])
+        for offset in range(0, len(wrapped_lines), 48):
+            page = output.new_page()
+            page.insert_text(
+                (48, 52),
+                "\n".join(wrapped_lines[offset:offset + 48]),
+                fontsize=10,
+                lineheight=1.35,
+            )
+        content = output.tobytes()
+        output.close()
+        media_type = "application/pdf"
+        extension = "pdf"
+
+    return Response(
+        content=content,
+        media_type=media_type,
+        headers={"Content-Disposition": f'attachment; filename="review-{review_id}.{extension}"'},
+    )
+
+
+@app.get("/api/students/{student_id}/history")
+def student_history(student_id: str):
+    with db() as connection:
+        student = connection.execute(
+            "SELECT * FROM students WHERE id = ?", (student_id,)
+        ).fetchone()
+        if not student:
+            raise HTTPException(404, "Mahasiswa tidak ditemukan")
+        rows = connection.execute(
+            """
+            SELECT d.id AS document_id, d.chapter, d.file_name, d.version, d.status AS document_status,
+                   d.uploaded_at, r.id AS review_id, r.summary, r.findings,
+                   r.approval_status, r.feedback_sent, r.created_at AS reviewed_at
+            FROM documents d
+            LEFT JOIN review_results r ON r.document_id = d.id
+            WHERE d.student_id = ?
+            ORDER BY d.chapter, d.version DESC
+            """,
+            (student_id,),
+        ).fetchall()
+    history = []
+    for row in rows:
+        item = dict(row)
+        if item["findings"] is not None:
+            item["findings"] = json.loads(item["findings"])
+        history.append(item)
+    return {"student": dict(student), "documents": history}
+
+
+@app.patch("/api/students/{student_id}/status")
+def update_student_status(student_id: str, payload: dict):
+    allowed_statuses = {
+        "Belum mengirimkan dokumen",
+        "Dokumen diterima",
+        "Sedang diperiksa AI",
+        "Menunggu persetujuan dosen",
+        "Revisi siap dikirim",
+        "Revisi dikirim ke mahasiswa",
+        "Mahasiswa sedang mengerjakan revisi",
+        "Revisi diterima kembali",
+        "Revisi selesai",
+        "Menunggu evaluasi dosen",
+    }
+    status = str(payload.get("status", "")).strip()
+    if status not in allowed_statuses:
+        raise HTTPException(400, "Status bimbingan tidak valid")
+    with db() as connection:
+        student = connection.execute(
+            "SELECT id FROM students WHERE id = ?", (student_id,)
+        ).fetchone()
+        if not student:
+            raise HTTPException(404, "Mahasiswa tidak ditemukan")
+        connection.execute(
+            "UPDATE students SET status = ? WHERE id = ?", (status, student_id)
+        )
+        connection.execute(
+            "INSERT INTO supervision_logs VALUES (?, ?, ?, ?, ?)",
+            (str(uuid.uuid4()), student_id, "status_changed", status, date.today().isoformat()),
+        )
+    return {"student_id": student_id, "status": status}
+
+
+@app.get("/api/students/{student_id}/compare")
+def compare_revisions(student_id: str, chapter: str):
+    with db() as connection:
+        student = connection.execute(
+            "SELECT id FROM students WHERE id = ?", (student_id,)
+        ).fetchone()
+        if not student:
+            raise HTTPException(404, "Mahasiswa tidak ditemukan")
+        rows = connection.execute(
+            """
+            SELECT * FROM documents WHERE student_id = ? AND chapter = ?
+            ORDER BY version DESC LIMIT 2
+            """,
+            (student_id, chapter),
+        ).fetchall()
+    if len(rows) < 2:
+        raise HTTPException(409, "Perlu minimal dua revisi pada bab yang sama")
+    newer, older = rows[0], rows[1]
+    newer_text = extract_text(Path(newer["file_path"]))
+    older_text = extract_text(Path(older["file_path"]))
+    diff = list(
+        difflib.unified_diff(
+            older_text.splitlines(),
+            newer_text.splitlines(),
+            fromfile=f"Revisi {older['version']}",
+            tofile=f"Revisi {newer['version']}",
+            lineterm="",
+        )
+    )
+    return {
+        "chapter": chapter,
+        "older_version": older["version"],
+        "newer_version": newer["version"],
+        "diff": diff,
+    }
 
 
 @app.post("/api/reviews/{review_id}/send")
@@ -382,7 +681,10 @@ def send_feedback(review_id: str):
                 date.today().isoformat(),
             ),
         )
-    return {"status": "Terkirim (adapter WhatsApp demo)"}
+    return {
+        "status": "Tercatat di demo; integrasi WhatsApp belum dikonfigurasi",
+        "delivered": False,
+    }
 
 
 @app.get("/api/reports/daily")
@@ -394,7 +696,15 @@ def daily_report():
             "SELECT COUNT(*) FROM students WHERE status LIKE '%persetujuan%'"
         ).fetchone()[0]
         submitted = connection.execute(
-            "SELECT COUNT(*) FROM supervision_logs WHERE activity_date = ?",
+            "SELECT COUNT(*) FROM documents WHERE substr(uploaded_at, 1, 10) = ?",
+            (today,),
+        ).fetchone()[0]
+        reviewed = connection.execute(
+            "SELECT COUNT(*) FROM review_results WHERE substr(created_at, 1, 10) = ?",
+            (today,),
+        ).fetchone()[0]
+        sent = connection.execute(
+            "SELECT COUNT(*) FROM supervision_logs WHERE activity_type = 'feedback_sent' AND activity_date = ?",
             (today,),
         ).fetchone()[0]
         activities = connection.execute(
@@ -414,14 +724,61 @@ def daily_report():
         "",
         "**Ringkasan aktivitas:**",
         f"- Total mahasiswa bimbingan: {total}.",
-        f"- Aktivitas tercatat hari ini: {submitted}.",
+        f"- Mahasiswa mengirim dokumen hari ini: {submitted}.",
+        f"- Dokumen diperiksa hari ini: {reviewed}.",
+        f"- Feedback tercatat dikirim hari ini: {sent}.",
         f"- Menunggu persetujuan dosen: {waiting}.",
     ]
     for index, row in enumerate(activities, start=1):
         chapter = row["chapter"] or "-"
         revision = row["version"] or "-"
         lines.append(f"{index}. {row['name']} - {chapter} - Revisi ke-{revision} - Status: {row['status']}")
-    return {"report": "\n".join(lines)}
+    return {
+        "date": today,
+        "totals": {
+            "students": total,
+            "documents_submitted": submitted,
+            "documents_reviewed": reviewed,
+            "feedback_sent": sent,
+            "awaiting_approval": waiting,
+        },
+        "report": "\n".join(lines),
+    }
+
+
+@app.get("/api/reports/weekly")
+def weekly_report():
+    start, end = date_window(7)
+    with db() as connection:
+        total_students = connection.execute("SELECT COUNT(*) FROM students").fetchone()[0]
+        documents = connection.execute(
+            "SELECT COUNT(*) FROM documents WHERE substr(uploaded_at, 1, 10) BETWEEN ? AND ?",
+            (start, end),
+        ).fetchone()[0]
+        reviews = connection.execute(
+            "SELECT COUNT(*) FROM review_results WHERE substr(created_at, 1, 10) BETWEEN ? AND ?",
+            (start, end),
+        ).fetchone()[0]
+        awaiting = connection.execute(
+            "SELECT COUNT(*) FROM review_results WHERE approval_status = 'Menunggu persetujuan dosen' "
+            "AND substr(created_at, 1, 10) BETWEEN ? AND ?",
+            (start, end),
+        ).fetchone()[0]
+        sent = connection.execute(
+            "SELECT COUNT(*) FROM supervision_logs WHERE activity_type = 'feedback_sent' "
+            "AND activity_date BETWEEN ? AND ?",
+            (start, end),
+        ).fetchone()[0]
+    return {
+        "period": {"start": start, "end": end},
+        "totals": {
+            "students": total_students,
+            "documents_submitted": documents,
+            "documents_reviewed": reviews,
+            "awaiting_approval": awaiting,
+            "feedback_sent": sent,
+        },
+    }
 
 
 @app.get("/api/health")

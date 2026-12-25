@@ -106,7 +106,7 @@
           ${r.status==='Menunggu persetujuan dosen'
             ? `<button onclick="approve(${i})">Setujui</button>`
             : r.status==='Disetujui dosen'
-              ? `<button onclick="send(${i})">Kirim feedback</button>`
+              ? `              <button onclick="send(${i})">Catat demo feedback</button>`
               : 'Selesai'}
         </td></tr>`).join('') ||
         '<tr><td colspan="4">Belum ada pemeriksaan</td></tr>';
