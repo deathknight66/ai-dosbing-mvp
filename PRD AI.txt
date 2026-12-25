@@ -1,0 +1,618 @@
+# PRODUCT REQUIREMENTS DOCUMENT (PRD)
+# AI DOSBING — WhatsApp-Based Thesis Supervision Assistant
+
+**Versi:** 1.0  
+**Tanggal:** 25 Desember 2026  
+**Status:** Initial Product Specification  
+**Platform:** WhatsApp AI Agent + Web Dashboard (opsional)  
+**Model:** SaaS / Multi-Dosen  
+**Product Owner:** DataSign
+
+---
+
+## 1. Executive Summary
+
+AI Dosbing merupakan sistem asisten dosen pembimbing berbasis WhatsApp yang membantu proses bimbingan skripsi mahasiswa secara otomatis.
+
+Dosen dapat mengirimkan dokumen skripsi mahasiswa melalui WhatsApp, kemudian AI melakukan analisis terhadap dokumen tersebut dan menghasilkan laporan pemeriksaan yang mencakup:
+
+- Kesalahan typo dan ejaan.
+- Kesalahan tata bahasa dan kalimat tidak efektif.
+- Struktur penulisan akademik.
+- Konsistensi format skripsi.
+- Kesesuaian sitasi dan daftar pustaka.
+- Kualitas metodologi penelitian.
+- Konsistensi antara rumusan masalah, tujuan, metode, dan hasil penelitian.
+- Rekomendasi revisi berdasarkan bab dan halaman.
+
+Dosen dapat meninjau hasil pemeriksaan, menyetujui rekomendasi, kemudian meneruskan hasil revisi kepada mahasiswa langsung melalui WhatsApp.
+
+Sistem juga menyediakan laporan aktivitas harian yang menunjukkan jumlah mahasiswa yang mengirimkan revisi, jumlah dokumen yang diperiksa, mahasiswa yang belum melakukan revisi, dan progres bimbingan masing-masing mahasiswa.
+
+## 2. Problem Statement
+
+Proses bimbingan skripsi memiliki sejumlah kendala:
+
+1. Dosen harus memeriksa dokumen skripsi secara manual.
+2. Kesalahan typo dan format membutuhkan waktu pemeriksaan yang cukup besar.
+3. Catatan revisi sering tersebar di WhatsApp dan dokumen Word.
+4. Sulit memantau mahasiswa yang sudah atau belum mengerjakan revisi.
+5. Dosen tidak memiliki rekapitulasi aktivitas bimbingan secara otomatis.
+6. Riwayat revisi setiap mahasiswa tidak terdokumentasi secara terstruktur.
+
+**Solusi:** Menghadirkan AI Assistant yang mengotomatisasi pemeriksaan awal, menyusun rekomendasi revisi, mengelola histori dokumen, dan menghasilkan laporan bimbingan melalui WhatsApp.
+
+## 3. Product Objectives
+
+Target utama produk:
+
+- Mengurangi waktu pemeriksaan awal dokumen skripsi.
+- Mempercepat proses pemberian feedback kepada mahasiswa.
+- Menstandarkan kualitas pemeriksaan dokumen.
+- Memudahkan dosen memantau progres seluruh mahasiswa bimbingan.
+- Menyimpan riwayat revisi dan komunikasi.
+- Menghasilkan laporan harian otomatis kepada dosen.
+
+## 4. Target Users
+
+### A. Dosen Pembimbing
+Pengguna utama yang dapat:
+- Mengirimkan dokumen skripsi.
+- Meminta pemeriksaan dokumen.
+- Melihat hasil analisis.
+- Menyetujui atau mengubah rekomendasi revisi.
+- Meneruskan catatan revisi kepada mahasiswa.
+- Melihat laporan aktivitas bimbingan.
+
+### B. Mahasiswa
+Pengguna yang dapat:
+- Mengirimkan dokumen revisi.
+- Menerima feedback dosen.
+- Melihat daftar bagian yang harus diperbaiki.
+- Mengirimkan revisi berikutnya.
+- Melihat riwayat feedback dan progres pengerjaan.
+
+### C. Administrator
+Pengguna yang dapat:
+- Mengelola akun dosen dan mahasiswa.
+- Mengelola konfigurasi sistem.
+- Memantau aktivitas penggunaan.
+- Mengelola template dan standar penulisan kampus.
+
+## 5. Core Features
+
+### 5.1 WhatsApp AI Document Submission
+
+Dosen dapat mengirim dokumen skripsi melalui WhatsApp.
+
+Format yang didukung:
+- PDF
+- DOCX
+- DOC
+
+Contoh percakapan:
+
+Dosen:
+"Periksa skripsi mahasiswa Andi bab 1."
+
+AI:
+"Baik, silakan kirim dokumen skripsi Andi atau pilih dokumen yang sudah tersimpan."
+
+Setelah dokumen diterima, AI melakukan:
+1. Identifikasi nama mahasiswa.
+2. Identifikasi judul penelitian.
+3. Identifikasi bab yang diperiksa.
+4. Ekstraksi teks dokumen.
+5. Pemeriksaan isi dokumen.
+6. Penyusunan laporan hasil pemeriksaan.
+
+### 5.2 AI Thesis Review Engine
+
+Fitur inti sistem yang melakukan pemeriksaan dokumen secara bertahap.
+
+**A. Typographical Review**
+- Salah ketik.
+- Kesalahan ejaan.
+- Penggunaan tanda baca.
+- Kapitalisasi.
+- Penulisan kata baku.
+- Penggunaan istilah yang tidak konsisten.
+
+**B. Academic Writing Review**
+- Kalimat tidak efektif.
+- Kalimat ambigu.
+- Penggunaan bahasa informal.
+- Pengulangan kalimat.
+- Paragraf yang kurang koheren.
+- Penggunaan bahasa akademik.
+
+**C. Formatting Review**
+- Konsistensi heading.
+- Penomoran tabel dan gambar.
+- Penomoran subbab.
+- Margin dan format halaman.
+- Spasi dan paragraf.
+- Konsistensi format dokumen.
+
+**D. Citation and References Review**
+- Konsistensi sitasi.
+- Kesesuaian sitasi dalam teks dengan daftar pustaka.
+- Referensi yang belum tercantum.
+- Referensi yang tidak ditemukan dalam sitasi.
+- Konsistensi format APA, IEEE, atau standar kampus.
+
+Catatan: AI tidak boleh mengklaim suatu referensi valid hanya berdasarkan format penulisannya. Verifikasi sumber harus dilakukan secara terpisah.
+
+**E. Academic Content Review**
+- Kesesuaian latar belakang dengan permasalahan penelitian.
+- Kejelasan rumusan masalah.
+- Kesesuaian tujuan penelitian.
+- Kesesuaian manfaat penelitian.
+- Konsistensi teori dan penelitian terdahulu.
+- Kesesuaian metode penelitian.
+- Konsistensi hasil dan pembahasan.
+- Kesesuaian kesimpulan dengan tujuan penelitian.
+
+**F. Methodology Review**
+- Identifikasi pendekatan penelitian.
+- Kesesuaian metode dengan rumusan masalah.
+- Kesesuaian populasi dan sampel.
+- Kesesuaian teknik pengumpulan data.
+- Kesesuaian teknik analisis data.
+- Potensi kelemahan metodologi.
+
+AI harus membedakan antara kesalahan yang dapat dipastikan dan rekomendasi akademik yang memerlukan penilaian dosen.
+
+### 5.3 Automated Revision Report
+
+Setiap pemeriksaan menghasilkan laporan terstruktur.
+
+Contoh:
+
+**HASIL PEMERIKSAAN SKRIPSI**
+
+Mahasiswa: Andi Pratama  
+Judul: Analisis Sentimen Pengguna Media Sosial  
+Dokumen: Bab I  
+Tanggal pemeriksaan: 25 Desember 2026
+
+Ringkasan:
+- Typo dan ejaan: 8 temuan.
+- Kalimat tidak efektif: 5 temuan.
+- Format penulisan: 3 temuan.
+- Sitasi: 2 temuan.
+- Substansi akademik: 4 catatan.
+
+Detail temuan:
+
+| Lokasi | Temuan | Rekomendasi |
+|---|---|---|
+| Hal. 2 | Typo | Perbaiki kata sesuai EYD |
+| Hal. 3 | Kalimat ambigu | Susun ulang kalimat |
+| Hal. 4 | Sitasi tidak konsisten | Sesuaikan pedoman |
+| Hal. 5 | Rumusan masalah kurang spesifik | Perjelas fokus penelitian |
+
+Prioritas revisi:
+1. Wajib diperbaiki.
+2. Perlu diperbaiki.
+3. Saran pengembangan.
+
+Output dapat berupa:
+- Ringkasan langsung di WhatsApp.
+- Laporan PDF.
+- Dokumen DOCX berisi catatan revisi.
+- Daftar revisi yang siap diteruskan kepada mahasiswa.
+
+### 5.4 One-Click Revision Forwarding
+
+Dosen dapat meminta AI menyusun pesan revisi yang siap diteruskan kepada mahasiswa.
+
+Contoh:
+
+Dosen:
+"Kirimkan hasil revisinya ke Andi."
+
+AI:
+"Berikut draft revisi untuk Andi:
+
+Halo Andi, berikut catatan hasil pemeriksaan skripsi Bab I:
+
+1. Perbaiki kesalahan ejaan pada halaman 2.
+2. Susun ulang kalimat pada halaman 3 agar lebih efektif.
+3. Perbaiki konsistensi sitasi pada halaman 4.
+4. Perjelas rumusan masalah pada halaman 5.
+
+Silakan perbaiki seluruh catatan tersebut dan kirimkan kembali dokumen revisinya.
+
+Apakah catatan ini sudah disetujui untuk dikirim?"
+
+Dosen:
+"Setuju."
+
+AI:
+Mengirimkan catatan revisi kepada mahasiswa melalui WhatsApp.
+
+Pengiriman wajib menggunakan persetujuan dosen terlebih dahulu.
+
+### 5.5 Student Progress Tracking
+
+Sistem mencatat aktivitas bimbingan setiap mahasiswa.
+
+Informasi yang disimpan:
+
+- Nama mahasiswa.
+- NIM.
+- Judul skripsi.
+- Dosen pembimbing.
+- Bab yang sedang dikerjakan.
+- Tanggal pengiriman dokumen.
+- Jumlah revisi.
+- Status pemeriksaan.
+- Status revisi mahasiswa.
+- Tanggal feedback terakhir.
+
+Status mahasiswa:
+
+1. Belum mengirimkan dokumen.
+2. Dokumen diterima.
+3. Sedang diperiksa AI.
+4. Menunggu persetujuan dosen.
+5. Revisi dikirim ke mahasiswa.
+6. Mahasiswa sedang mengerjakan revisi.
+7. Revisi diterima kembali.
+8. Revisi selesai.
+9. Menunggu evaluasi dosen.
+
+### 5.6 Daily WhatsApp Report
+
+Fitur wajib yang mengirimkan laporan otomatis kepada dosen setiap hari.
+
+Contoh:
+
+**LAPORAN HARIAN BIMBINGAN SKRIPSI**
+
+Tanggal: 25 Desember 2026
+
+Ringkasan aktivitas:
+- Total mahasiswa bimbingan: 15.
+- Mahasiswa mengirim revisi: 5.
+- Dokumen diperiksa: 5.
+- Revisi telah dikirim: 4.
+- Menunggu persetujuan dosen: 1.
+- Belum mengirim revisi: 10.
+
+**Aktivitas Mahasiswa**
+
+1. Andi Pratama
+   - Bab I
+   - Revisi ke-2
+   - Status: Menunggu pemeriksaan dosen.
+
+2. Budi Santoso
+   - Bab II
+   - Revisi ke-1
+   - Status: Sedang diperiksa.
+
+3. Citra Amelia
+   - Bab III
+   - Revisi ke-3
+   - Status: Feedback telah dikirim.
+
+**Perlu Perhatian**
+- 3 mahasiswa belum mengirimkan revisi sesuai target.
+- 1 mahasiswa memiliki revisi yang belum disetujui dosen.
+
+Laporan dikirim otomatis setiap hari pada waktu yang ditentukan dosen.
+
+Catatan: Angka dalam contoh hanya ilustrasi. Laporan aktual harus berdasarkan aktivitas yang tercatat dalam sistem.
+
+### 5.7 Revision History
+
+Setiap dokumen memiliki histori pemeriksaan.
+
+Contoh:
+
+Andi Pratama:
+- Revisi 1: 10 Desember.
+- Revisi 2: 15 Desember.
+- Revisi 3: 20 Desember.
+- Revisi 4: 25 Desember.
+
+AI dapat membandingkan dokumen sebelumnya dengan dokumen terbaru untuk mengidentifikasi:
+
+- Bagian yang sudah diperbaiki.
+- Bagian yang belum diperbaiki.
+- Kesalahan yang muncul kembali.
+- Perubahan substansi.
+- Rekomendasi lanjutan.
+
+Fitur ini penting agar dosen tidak perlu membaca ulang seluruh catatan sebelumnya.
+
+## 6. WhatsApp Commands
+
+Sistem mendukung perintah natural language.
+
+| Perintah | Fungsi |
+|---|---|
+| Periksa skripsi Andi | Memeriksa dokumen |
+| Cek Bab 1 Andi | Memeriksa bab tertentu |
+| Revisi terakhir Andi | Melihat hasil pemeriksaan terakhir |
+| Bandingkan revisi Andi | Membandingkan dua versi dokumen |
+| Kirim revisi Andi | Menyiapkan pengiriman feedback |
+| Status mahasiswa | Melihat progres seluruh mahasiswa |
+| Mahasiswa belum revisi | Melihat mahasiswa yang belum mengirim revisi |
+| Laporan hari ini | Menghasilkan laporan aktivitas |
+| Laporan minggu ini | Menghasilkan laporan mingguan |
+| Riwayat Andi | Melihat histori bimbingan |
+| Tambah mahasiswa | Mendaftarkan mahasiswa |
+| Atur jadwal laporan | Mengatur waktu laporan otomatis |
+
+## 7. System Architecture
+
+Arsitektur awal:
+
+WhatsApp → WhatsApp Business API → Webhook → Backend AI Agent → Document Processing → AI Review Engine → Database → WhatsApp Response.
+
+Komponen teknis:
+
+**Frontend / Communication**
+- WhatsApp Business Platform.
+- Webhook API.
+- WhatsApp interactive messages.
+
+**Backend**
+- Python FastAPI.
+- Background task processing.
+- Document management.
+- User and role management.
+
+**AI Layer**
+- LLM API untuk analisis dokumen.
+- OCR untuk dokumen hasil scan.
+- Embedding dan RAG untuk pedoman penulisan kampus.
+- Rule-based validation untuk format dan konsistensi.
+
+**Document Processing**
+- PyMuPDF.
+- python-docx.
+- OCR engine.
+- Document comparison engine.
+
+**Database**
+- PostgreSQL.
+- Redis untuk queue dan caching.
+- Object storage untuk dokumen.
+
+**Reporting**
+- PDF report generator.
+- DOCX report generator.
+- Automated WhatsApp scheduler.
+
+## 8. Database Design
+
+Tabel utama:
+
+1. users
+   - id
+   - name
+   - phone_number
+   - role
+   - institution_id
+
+2. supervisors
+   - id
+   - user_id
+   - department
+
+3. students
+   - id
+   - user_id
+   - nim
+   - supervisor_id
+   - thesis_title
+
+4. thesis_documents
+   - id
+   - student_id
+   - file_url
+   - file_type
+   - chapter
+   - version
+   - uploaded_at
+
+5. review_results
+   - id
+   - document_id
+   - review_summary
+   - typo_count
+   - grammar_count
+   - formatting_count
+   - academic_count
+   - created_at
+
+6. revision_comments
+   - id
+   - review_id
+   - page_number
+   - category
+   - original_text
+   - recommendation
+   - priority
+   - approval_status
+
+7. supervision_logs
+   - id
+   - student_id
+   - activity_type
+   - status
+   - activity_date
+
+8. message_logs
+   - id
+   - sender_id
+   - receiver_id
+   - message
+   - delivery_status
+   - timestamp
+
+9. daily_reports
+   - id
+   - supervisor_id
+   - report_date
+   - report_data
+   - sent_status
+
+10. campus_guidelines
+    - id
+    - institution_id
+    - document_name
+    - document_url
+    - guideline_content
+
+Database harus mendukung isolasi data antar dosen, mahasiswa, dan institusi.
+
+## 9. AI Review Workflow
+
+Alur pemeriksaan:
+
+1. Dokumen diterima melalui WhatsApp.
+2. Sistem memverifikasi identitas pengirim.
+3. Sistem mengidentifikasi mahasiswa dan dokumen.
+4. Dokumen disimpan secara aman.
+5. Sistem melakukan ekstraksi teks.
+6. AI mengidentifikasi struktur dokumen.
+7. Sistem memeriksa typo dan bahasa.
+8. Sistem memeriksa format.
+9. Sistem memeriksa sitasi.
+10. AI melakukan analisis substansi akademik.
+11. Sistem menggabungkan hasil pemeriksaan.
+12. Laporan dikirim kepada dosen.
+13. Dosen menyetujui atau mengedit hasil.
+14. Feedback dikirim kepada mahasiswa.
+15. Aktivitas disimpan dalam histori.
+16. Daily report diperbarui.
+
+Pemeriksaan dokumen panjang harus dilakukan per bab atau per bagian agar konteks tidak hilang dan hasil analisis lebih akurat.
+
+## 10. MVP Development Scope
+
+Tahap pertama difokuskan pada fitur yang benar-benar dibutuhkan dosen.
+
+**MVP wajib:**
+
+1. Integrasi WhatsApp.
+2. Registrasi dosen dan mahasiswa.
+3. Upload dokumen PDF dan DOCX.
+4. Pemeriksaan typo dan tata bahasa.
+5. Pemeriksaan format dasar.
+6. Analisis akademik dasar per bab.
+7. Generate laporan revisi.
+8. Persetujuan dosen sebelum pengiriman.
+9. Pengiriman feedback ke mahasiswa.
+10. Tracking status revisi.
+11. Daily report otomatis.
+12. Histori pemeriksaan.
+
+**Fitur pengembangan berikutnya:**
+
+- Dashboard web.
+- Perbandingan versi dokumen.
+- Integrasi pedoman skripsi kampus.
+- Pemeriksaan kemiripan teks melalui layanan terpisah.
+- Analisis kualitas metodologi lanjutan.
+- Laporan mingguan dan bulanan.
+- Multi-dosen dan multi-institusi.
+- Integrasi Google Drive.
+
+## 11. Non-Functional Requirements
+
+**Performance**
+- Respons perintah WhatsApp harus cepat.
+- Pemeriksaan dokumen berjalan asynchronous.
+- Pengguna mendapatkan notifikasi ketika analisis selesai.
+
+**Security**
+- Autentikasi berdasarkan nomor WhatsApp.
+- Role-based access control.
+- Enkripsi data.
+- Pembatasan akses dokumen.
+- Audit log.
+- Kebijakan retensi dan penghapusan dokumen.
+
+**Reliability**
+- Sistem memiliki retry mechanism.
+- Proses pemeriksaan tidak boleh hilang ketika terjadi gangguan.
+- Pengiriman pesan memiliki status tracking.
+
+**Accuracy**
+- AI harus menunjukkan lokasi kesalahan.
+- AI tidak boleh mengarang nomor halaman atau kutipan.
+- Rekomendasi harus menyertakan alasan.
+- Ketidakpastian harus ditandai.
+- Keputusan akademik akhir tetap berada pada dosen.
+
+## 12. Success Metrics / KPI
+
+Target awal pilot:
+
+| KPI | Target |
+|---|---:|
+| Keberhasilan pemrosesan dokumen | ≥95% |
+| Keberhasilan pengiriman laporan | ≥98% |
+| Temuan typo yang relevan | ≥90% |
+| Feedback disetujui dosen | ≥80% |
+| Laporan harian terkirim | ≥98% |
+| Pengurangan waktu pemeriksaan awal | ≥30% |
+
+Target tersebut merupakan sasaran uji coba, bukan klaim performa sistem yang sudah terbukti.
+
+## 13. Pilot Implementation
+
+Tahap 1 — Foundation
+- Setup backend.
+- Setup database.
+- Setup WhatsApp API.
+- Registrasi dosen dan mahasiswa.
+
+Tahap 2 — AI Review
+- Implementasi document parser.
+- Implementasi typo checker.
+- Implementasi grammar checker.
+- Implementasi academic review.
+- Generate revision report.
+
+Tahap 3 — Supervision Management
+- Tracking mahasiswa.
+- Histori dokumen.
+- Revision workflow.
+- Approval dosen.
+- Forward feedback.
+
+Tahap 4 — Automated Reporting
+- Daily report.
+- Weekly report.
+- Monitoring aktivitas.
+- Notifikasi mahasiswa.
+
+Tahap 5 — Pilot Testing
+- Uji coba dengan 1–3 dosen.
+- Menggunakan sekitar 10–20 mahasiswa.
+- Menguji berbagai format skripsi.
+- Membandingkan hasil AI dengan pemeriksaan dosen.
+- Mengumpulkan feedback pengguna.
+
+## 14. Expected Product Outcome
+
+Setelah MVP selesai, dosen cukup menggunakan WhatsApp untuk:
+
+1. Mengirimkan skripsi mahasiswa.
+2. Mendapatkan hasil pemeriksaan otomatis.
+3. Melihat seluruh kesalahan dan rekomendasi revisi.
+4. Menyetujui catatan revisi.
+5. Meneruskan feedback kepada mahasiswa.
+6. Memantau progres setiap mahasiswa.
+7. Menerima laporan harian secara otomatis.
+
+**Core Value Proposition:**
+
+"AI Dosbing membantu dosen memeriksa skripsi, memberikan rekomendasi revisi, dan memantau progres mahasiswa melalui WhatsApp dalam satu sistem terintegrasi."
