@@ -631,13 +631,14 @@ Bagian ini mencatat keadaan kode dan deployment saat ini. Keberadaan prototipe t
 - Hasil pemeriksaan demonstrasi yang secara eksplisit menyatakan bahwa analisis AI belum dikonfigurasi; hasil bukan deteksi typo atau penilaian akademik.
 - Penyuntingan temuan, penyusunan draf feedback, persetujuan dosen sebelum pencatatan pengiriman, dan ekspor laporan DOCX/PDF.
 - Endpoint ringkasan aktivitas harian dan mingguan berdasarkan data yang tersimpan.
+- Webhook WhatsApp Cloud API dengan verifikasi callback, validasi HMAC SHA-256, allowlist nomor dosen tunggal, deduplikasi pesan, dan balasan untuk perintah teks dasar setelah environment variable Meta dikonfigurasi.
 - Mode single-supervisor dengan nomor WhatsApp dosen di environment lokal yang diabaikan Git. Nilai nomor tidak disimpan di source code atau dokumen PRD.
 - Dashboard demo statis GitHub Pages: https://deathknight66.github.io/ai-dosbing-mvp/. Data hanya berada sementara di browser dan tidak tersimpan ke backend.
 - Source code dan konfigurasi backend: https://github.com/deathknight66/ai-dosbing-mvp.
 
 ### 15.2 Belum tersedia / memerlukan layanan atau pekerjaan lanjutan
 
-- Integrasi WhatsApp Business Platform, webhook terverifikasi, pengiriman pesan sungguhan, status delivery, dan penjadwal laporan harian. Nomor dosen lokal telah dikonfigurasi sebagai tujuan yang direncanakan; konfigurasi itu sendiri tidak mengirim pesan.
+- Integrasi WhatsApp Business Platform untuk menerima perintah teks supervisor melalui webhook terverifikasi dan membalas perintah dasar tersedia setelah kredensial Meta dan URL HTTPS dikonfigurasi. Penerimaan dokumen WhatsApp, pengiriman feedback ke mahasiswa, status delivery, dan penjadwal laporan harian belum tersedia. Nomor dosen lokal telah dikonfigurasi sebagai tujuan yang direncanakan; konfigurasi itu sendiri tidak mengirim pesan.
 - LLM untuk review typo, tata bahasa, format, sitasi, metodologi, dan substansi. Adapter sekarang tidak menjalankan analisis AI.
 - OCR untuk dokumen hasil scan; format DOC lama juga belum didukung untuk ekstraksi.
 - Role-based access control dan isolasi data multi-dosen/multi-institusi. Backend kini memiliki HTTP Basic Auth satu akun supervisor melalui environment variable untuk mode production; ini belum memenuhi autentikasi per pengguna/nomor WhatsApp.

@@ -1,9 +1,14 @@
+import asyncio
 from io import BytesIO
+import hashlib
+import hmac
+import json
 import uuid
 
 from docx import Document
 from fastapi.testclient import TestClient
 
+import app as app_module
 from app import app
 
 
@@ -55,6 +60,165 @@ def test_settings_report_whatsapp_configuration_without_exposing_number(monkeypa
     assert response.json()["supervisor_whatsapp_configured"] is True
     assert number not in response.text
     assert "6281234567890" not in response.text
+
+
+def test_whatsapp_webhook_verification_and_signed_command(monkeypatch):
+    monkeypatch.setenv("WHATSAPP_VERIFY_TOKEN", "test-verify-token")
+    verified = client.get(
+        "/webhooks/whatsapp",
+        params={
+            "hub.mode": "subscribe",
+            "hub.verify_token": "test-verify-token",
+            "hub.challenge": "challenge-value",
+        },
+    )
+    assert verified.status_code == 200
+    assert verified.text == "challenge-value"
+
+    denied = client.get(
+        "/webhooks/whatsapp",
+        params={
+            "hub.mode": "subscribe",
+            "hub.verify_token": "wrong-token",
+            "hub.challenge": "challenge-value",
+        },
+    )
+    assert denied.status_code == 403
+
+    app_secret = "test-meta-app-secret"
+    monkeypatch.setenv("WHATSAPP_APP_SECRET", app_secret)
+    monkeypatch.setenv("SUPERVISOR_WHATSAPP_NUMBER", "081234567890")
+    monkeypatch.setenv("WHATSAPP_PHONE_NUMBER_ID", "test-phone-number-id")
+    monkeypatch.setenv("WHATSAPP_ACCESS_TOKEN", "test-access-token")
+    monkeypatch.setenv("WHATSAPP_API_VERSION", "v25.0")
+    sent = []
+
+    async def fake_send(to, body, reply_to=None):
+        sent.append((to, body, reply_to))
+        return "outgoing-test-id"
+
+    monkeypatch.setattr("app.send_whatsapp_text", fake_send)
+    message_id = "wamid.test-command-" + uuid.uuid4().hex
+    payload = {
+        "object": "whatsapp_business_account",
+        "entry": [{
+            "changes": [{
+                "field": "messages",
+                "value": {
+                    "metadata": {"phone_number_id": "test-phone-number-id"},
+                    "messages": [{
+                        "from": "6281234567890",
+                        "id": message_id,
+                        "type": "text",
+                        "text": {"body": "bantuan"},
+                    }],
+                },
+            }],
+        }],
+    }
+    body = json.dumps(payload).encode()
+    signature = "sha256=" + hmac.new(
+        app_secret.encode(), body, hashlib.sha256
+    ).hexdigest()
+
+    response = client.post(
+        "/webhooks/whatsapp",
+        content=body,
+        headers={"X-Hub-Signature-256": signature},
+    )
+    assert response.status_code == 200
+    assert response.json()["replied"] == 1
+    assert sent[0][0] == "6281234567890"
+    assert "status mahasiswa" in sent[0][1]
+    assert sent[0][2] == message_id
+
+    duplicate = client.post(
+        "/webhooks/whatsapp",
+        content=body,
+        headers={"X-Hub-Signature-256": signature},
+    )
+    assert duplicate.status_code == 200
+    assert duplicate.json()["duplicates"] == 1
+    assert len(sent) == 1
+
+    unauthorized_payload = {
+        **payload,
+        "entry": [{
+            "changes": [{
+                "field": "messages",
+                "value": {
+                    "metadata": {"phone_number_id": "test-phone-number-id"},
+                    "messages": [{
+                        "from": "6281111111111",
+                        "id": "wamid.unauthorized-sender",
+                        "type": "text",
+                        "text": {"body": "laporan hari ini"},
+                    }],
+                },
+            }],
+        }],
+    }
+    unauthorized_body = json.dumps(unauthorized_payload).encode()
+    unauthorized_signature = "sha256=" + hmac.new(
+        app_secret.encode(), unauthorized_body, hashlib.sha256
+    ).hexdigest()
+    unauthorized = client.post(
+        "/webhooks/whatsapp",
+        content=unauthorized_body,
+        headers={"X-Hub-Signature-256": unauthorized_signature},
+    )
+    assert unauthorized.status_code == 200
+    assert unauthorized.json()["ignored"] == 1
+    assert len(sent) == 1
+
+    invalid_signature = client.post(
+        "/webhooks/whatsapp",
+        content=body,
+        headers={"X-Hub-Signature-256": "sha256=invalid"},
+    )
+    assert invalid_signature.status_code == 401
+
+
+def test_whatsapp_sender_uses_configured_cloud_api(monkeypatch):
+    monkeypatch.setenv("WHATSAPP_ACCESS_TOKEN", "private-test-token")
+    monkeypatch.setenv("WHATSAPP_PHONE_NUMBER_ID", "1234567890")
+    monkeypatch.setenv("WHATSAPP_API_VERSION", "v25.0")
+    captured = {}
+
+    class FakeResponse:
+        is_success = True
+
+        @staticmethod
+        def json():
+            return {"messages": [{"id": "wamid.outgoing-test"}]}
+
+    class FakeAsyncClient:
+        def __init__(self, timeout):
+            captured["timeout"] = timeout
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return None
+
+        async def post(self, url, headers, json):
+            captured.update({"url": url, "headers": headers, "payload": json})
+            return FakeResponse()
+
+    monkeypatch.setattr(app_module.httpx, "AsyncClient", FakeAsyncClient)
+    message_id = asyncio.run(
+        app_module.send_whatsapp_text(
+            "6281234567890",
+            "Balasan uji",
+            reply_to="wamid.incoming-test",
+        )
+    )
+    assert message_id == "wamid.outgoing-test"
+    assert captured["url"].endswith("/v25.0/1234567890/messages")
+    assert captured["headers"]["Authorization"] == "Bearer private-test-token"
+    assert captured["payload"]["context"]["message_id"] == "wamid.incoming-test"
+    assert captured["payload"]["text"]["body"] == "Balasan uji"
 
 
 def test_production_requires_configured_http_basic_auth(monkeypatch):

@@ -1,9 +1,13 @@
 import base64
 import binascii
 import difflib
+import hashlib
+import hmac
 import html
 import json
+import logging
 import os
+import re
 import secrets
 import sqlite3
 import textwrap
@@ -13,8 +17,9 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 
 from dotenv import load_dotenv
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile
-from fastapi.responses import HTMLResponse, JSONResponse, Response
+import httpx
+from fastapi import FastAPI, File, Form, HTTPException, Query, Request, UploadFile
+from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, Response
 
 BASE_DIR = Path(__file__).resolve().parent
 load_dotenv(BASE_DIR / ".env")
@@ -25,11 +30,12 @@ DATA_DIR.mkdir(parents=True, exist_ok=True)
 UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
 
 app = FastAPI(title="AI Dosbing", version="0.1.0")
+logger = logging.getLogger(__name__)
 
 
 @app.middleware("http")
 async def protect_supervision_data(request, call_next):
-    if request.url.path == "/api/health":
+    if request.url.path in {"/api/health", "/webhooks/whatsapp"}:
         return await call_next(request)
 
     username = os.environ.get("AI_DOSBING_USERNAME")
@@ -115,6 +121,11 @@ def initialize_database():
                 activity_date TEXT NOT NULL,
                 FOREIGN KEY(student_id) REFERENCES students(id)
             );
+            CREATE TABLE IF NOT EXISTS whatsapp_inbound (
+                message_id TEXT PRIMARY KEY,
+                processing_status TEXT NOT NULL,
+                received_at TEXT NOT NULL
+            );
             """
         )
 
@@ -127,8 +138,12 @@ def now_iso():
 
 
 def supervisor_whatsapp_number():
-    number = os.environ.get("SUPERVISOR_WHATSAPP_NUMBER", "").strip()
-    digits = "".join(character for character in number if character.isdigit())
+    return normalize_whatsapp_number(os.environ.get("SUPERVISOR_WHATSAPP_NUMBER", ""))
+
+
+def normalize_whatsapp_number(number):
+    number = number.strip()
+    digits = "".join(character for character in number if character in "0123456789")
     if not digits:
         return None
     if digits.startswith("0"):
@@ -838,6 +853,268 @@ def weekly_report():
     }
 
 
+def handle_supervisor_message(message_text):
+    cleaned_message = " ".join(message_text.split())
+    normalized = cleaned_message.lower()
+    if normalized in {"halo", "hai", "help", "bantuan", "menu"}:
+        return (
+            "AI Dosbing siap menerima perintah.\n"
+            "- status mahasiswa\n"
+            "- mahasiswa belum revisi\n"
+            "- laporan hari ini\n"
+            "- laporan minggu ini\n"
+            "- riwayat NAMA\n"
+            "Unggah dokumen melalui dashboard lokal; analisis AI belum aktif."
+        )
+    if normalized == "status mahasiswa":
+        students = list_students()
+        if not students:
+            return "Belum ada mahasiswa terdaftar."
+        return "\n".join(
+            f"{student['name']} — {student['status']}" for student in students
+        )
+    if normalized == "mahasiswa belum revisi":
+        students = [
+            student for student in list_students()
+            if student["status"] in {
+                "Belum mengirimkan dokumen",
+                "Mahasiswa sedang mengerjakan revisi",
+            }
+        ]
+        if not students:
+            return "Tidak ada mahasiswa berstatus belum mengirim revisi."
+        return "\n".join(
+            f"{student['name']} — {student['status']}" for student in students
+        )
+    if normalized in {"laporan hari ini", "laporan hari ini?"}:
+        return daily_report()["report"]
+    if normalized in {"laporan minggu ini", "laporan mingguan"}:
+        report = weekly_report()
+        totals = report["totals"]
+        return (
+            f"Laporan {report['period']['start']} sampai {report['period']['end']}\n"
+            f"Total mahasiswa: {totals['students']}\n"
+            f"Dokumen masuk: {totals['documents_submitted']}\n"
+            f"Dokumen diperiksa: {totals['documents_reviewed']}\n"
+            f"Menunggu persetujuan: {totals['awaiting_approval']}\n"
+            f"Feedback tercatat dikirim: {totals['feedback_sent']}"
+        )
+
+    for prefix in ("riwayat ", "revisi terakhir "):
+        if normalized.startswith(prefix):
+            student_name = cleaned_message[len(prefix):].strip()
+            if not student_name:
+                return "Sertakan nama mahasiswa, contoh: riwayat Andi."
+            with db() as connection:
+                row = connection.execute(
+                    """
+                    SELECT r.summary, d.chapter, d.version
+                    FROM students s
+                    JOIN documents d ON d.student_id = s.id
+                    JOIN review_results r ON r.document_id = d.id
+                    WHERE s.name = ? COLLATE NOCASE
+                    ORDER BY r.created_at DESC LIMIT 1
+                    """,
+                    (student_name,),
+                ).fetchone()
+            if not row:
+                return f"Belum ada hasil pemeriksaan untuk {student_name}."
+            return (
+                f"{row['chapter']} — revisi ke-{row['version']}\n"
+                f"{row['summary']}"
+            )
+
+    if normalized.startswith(("periksa ", "cek bab ")):
+        return (
+            "Penerimaan dokumen langsung melalui WhatsApp belum tersedia. "
+            "Silakan unggah PDF/DOCX melalui dashboard; hasil pemeriksaan saat ini "
+            "belum menggunakan AI."
+        )
+    return "Perintah belum dikenali. Kirim 'bantuan' untuk melihat perintah yang tersedia."
+
+
+def claim_whatsapp_message(message_id):
+    with db() as connection:
+        cursor = connection.execute(
+            """
+            INSERT OR IGNORE INTO whatsapp_inbound
+                (message_id, processing_status, received_at)
+            VALUES (?, 'processing', ?)
+            """,
+            (message_id, now_iso()),
+        )
+        if cursor.rowcount == 1:
+            return True
+        row = connection.execute(
+            "SELECT processing_status FROM whatsapp_inbound WHERE message_id = ?",
+            (message_id,),
+        ).fetchone()
+        if row and row["processing_status"] == "failed":
+            connection.execute(
+                "UPDATE whatsapp_inbound SET processing_status = 'processing', received_at = ? "
+                "WHERE message_id = ?",
+                (now_iso(), message_id),
+            )
+            return True
+    return False
+
+
+def set_whatsapp_message_status(message_id, status):
+    with db() as connection:
+        connection.execute(
+            "UPDATE whatsapp_inbound SET processing_status = ? WHERE message_id = ?",
+            (status, message_id),
+        )
+
+
+async def send_whatsapp_text(to, body, reply_to=None):
+    access_token = os.environ.get("WHATSAPP_ACCESS_TOKEN", "").strip()
+    phone_number_id = os.environ.get("WHATSAPP_PHONE_NUMBER_ID", "").strip()
+    api_version = os.environ.get("WHATSAPP_API_VERSION", "").strip()
+    if not access_token or not phone_number_id or not api_version:
+        raise HTTPException(503, "WhatsApp Cloud API belum dikonfigurasi")
+    if not phone_number_id.isascii() or not phone_number_id.isdecimal():
+        raise HTTPException(503, "WHATSAPP_PHONE_NUMBER_ID tidak valid")
+    if not re.fullmatch(r"v[0-9]+\.[0-9]+", api_version):
+        raise HTTPException(503, "WHATSAPP_API_VERSION tidak valid")
+    if len(body) > 4000:
+        body = body[:3980] + "\n… respons dipotong."
+
+    message = {
+        "messaging_product": "whatsapp",
+        "recipient_type": "individual",
+        "to": to,
+        "type": "text",
+        "text": {"preview_url": False, "body": body},
+    }
+    if reply_to:
+        message["context"] = {"message_id": reply_to}
+    url = (
+        f"https://graph.facebook.com/{api_version}/"
+        f"{phone_number_id}/messages"
+    )
+    try:
+        async with httpx.AsyncClient(timeout=20) as client:
+            response = await client.post(
+                url,
+                headers={"Authorization": f"Bearer {access_token}"},
+                json=message,
+            )
+    except httpx.RequestError as error:
+        logger.warning("WhatsApp Cloud API request failed: %s", type(error).__name__)
+        raise HTTPException(502, "Gagal menghubungi WhatsApp Cloud API") from error
+
+    if not response.is_success:
+        logger.error("WhatsApp Cloud API returned HTTP %s", response.status_code)
+        raise HTTPException(502, "WhatsApp Cloud API menolak pengiriman pesan")
+    try:
+        result = response.json()
+    except ValueError as error:
+        raise HTTPException(502, "Respons WhatsApp Cloud API tidak valid") from error
+    messages = result.get("messages", [])
+    if not messages or not messages[0].get("id"):
+        raise HTTPException(502, "WhatsApp Cloud API tidak mengonfirmasi pesan")
+    return messages[0]["id"]
+
+
+@app.get("/webhooks/whatsapp", response_class=PlainTextResponse)
+def verify_whatsapp_webhook(
+    mode: str | None = Query(default=None, alias="hub.mode"),
+    verify_token: str | None = Query(default=None, alias="hub.verify_token"),
+    challenge: str | None = Query(default=None, alias="hub.challenge"),
+):
+    expected_token = os.environ.get("WHATSAPP_VERIFY_TOKEN", "")
+    if not expected_token:
+        raise HTTPException(503, "WHATSAPP_VERIFY_TOKEN belum dikonfigurasi")
+    if (
+        mode != "subscribe"
+        or not verify_token
+        or not secrets.compare_digest(verify_token, expected_token)
+        or challenge is None
+    ):
+        raise HTTPException(403, "Verifikasi webhook ditolak")
+    return challenge
+
+
+@app.post("/webhooks/whatsapp")
+async def receive_whatsapp_webhook(request: Request):
+    app_secret = os.environ.get("WHATSAPP_APP_SECRET", "").strip()
+    supervisor_number = supervisor_whatsapp_number()
+    phone_number_id = os.environ.get("WHATSAPP_PHONE_NUMBER_ID", "").strip()
+    if not app_secret:
+        raise HTTPException(503, "WHATSAPP_APP_SECRET belum dikonfigurasi")
+    if not supervisor_number or not phone_number_id:
+        raise HTTPException(503, "Nomor dosen dan Phone Number ID belum dikonfigurasi")
+
+    body = await request.body()
+    if len(body) > 1_000_000:
+        raise HTTPException(413, "Payload webhook terlalu besar")
+    signature = request.headers.get("x-hub-signature-256", "")
+    expected_signature = "sha256=" + hmac.new(
+        app_secret.encode("utf-8"), body, hashlib.sha256
+    ).hexdigest()
+    if not secrets.compare_digest(signature, expected_signature):
+        raise HTTPException(401, "Tanda tangan webhook tidak valid")
+
+    try:
+        payload = json.loads(body)
+    except (json.JSONDecodeError, UnicodeDecodeError) as error:
+        raise HTTPException(400, "Payload webhook bukan JSON valid") from error
+    if not isinstance(payload, dict) or payload.get("object") != "whatsapp_business_account":
+        raise HTTPException(400, "Objek webhook tidak didukung")
+
+    replied = ignored = duplicates = 0
+    for entry in payload.get("entry", []):
+        for change in entry.get("changes", []):
+            if change.get("field") != "messages":
+                continue
+            value = change.get("value", {})
+            metadata = value.get("metadata", {})
+            if metadata.get("phone_number_id") != phone_number_id:
+                raise HTTPException(403, "Webhook berasal dari nomor bisnis yang tidak cocok")
+            for message in value.get("messages", []):
+                message_id = message.get("id")
+                if not message_id:
+                    ignored += 1
+                    continue
+                try:
+                    sender = normalize_whatsapp_number(message.get("from", ""))
+                except ValueError:
+                    sender = None
+                if sender != supervisor_number:
+                    ignored += 1
+                    continue
+                if not claim_whatsapp_message(message_id):
+                    duplicates += 1
+                    continue
+
+                if message.get("type") == "text":
+                    incoming_text = message.get("text", {}).get("body", "")
+                else:
+                    incoming_text = ""
+                if not incoming_text:
+                    reply = (
+                        "Jenis pesan ini belum didukung. Kirim perintah teks atau "
+                        "bantuan untuk melihat menu."
+                    )
+                else:
+                    reply = handle_supervisor_message(incoming_text)
+                try:
+                    await send_whatsapp_text(sender, reply, reply_to=message_id)
+                except HTTPException:
+                    set_whatsapp_message_status(message_id, "failed")
+                    raise
+                set_whatsapp_message_status(message_id, "sent")
+                replied += 1
+
+    return {
+        "status": "ok",
+        "replied": replied,
+        "ignored": ignored,
+        "duplicates": duplicates,
+    }
+
+
 @app.get("/api/health")
 def health():
     return {"status": "ok", "timestamp": now_iso()}
@@ -850,5 +1127,10 @@ def settings():
         "whatsapp_cloud_api_configured": bool(
             os.environ.get("WHATSAPP_ACCESS_TOKEN")
             and os.environ.get("WHATSAPP_PHONE_NUMBER_ID")
+            and os.environ.get("WHATSAPP_API_VERSION")
+        ),
+        "whatsapp_webhook_configured": bool(
+            os.environ.get("WHATSAPP_APP_SECRET")
+            and os.environ.get("WHATSAPP_VERIFY_TOKEN")
         ),
     }
